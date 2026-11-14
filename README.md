@@ -1,40 +1,54 @@
 # Bynder Assets for Craft CMS
 
-Pick files from your Bynder portal right inside Craft entries, and render
-them through Bynder's CDN with responsive, on-the-fly transformations.
+Your Bynder assets in Craft's own Assets: browse them, pick them in any
+Assets field, and render them through Bynder's CDN with responsive,
+on-the-fly transformations.
 
-Files stay in Bynder. The field stores a reference — id, name, size, alt text,
-copyright — so nothing is copied into Craft, and templates never call
-Bynder's API at render time.
+Bynder stays the single source of truth. No files are copied into Craft: a
+read-only volume mirrors what's in Bynder, so editors who don't have a Bynder
+account still see exactly what the Bynder team published.
 
-- **Bynder Asset field** with Bynder's own picker (Universal Compact View):
-  search, filters, collections and your portal's login, including SSO.
-- **Responsive images in one line**: `src`, `srcset`, `sizes`, `width`,
-  `height`, `alt` and lazy loading, with WebP or AVIF from Bynder's CDN.
-- **Alt text and copyright** come from the asset's Bynder metadata.
-- **Limited-use flag** from Bynder, shown to editors and available in templates.
-- Images, videos, documents and audio; one file or many per field, in order.
+- **Native Craft assets.** Bynder assets show up in **Assets** and in every
+  Assets field, picker and slideout, next to your other volumes. No custom
+  field, no separate picker.
+- **Read-only by design.** Upload, replace, rename, move and delete are gone
+  for Bynder volumes; files are managed in Bynder.
+- **Responsive images with Craft's own tools.** `getUrl()`, `getSrcset()`,
+  named transforms and GraphQL transforms become Dynamic Asset Transformation
+  URLs: any size, WebP or AVIF, served by Bynder.
+- **Collections** appear under the volume; an asset shows in every collection
+  it belongs to.
+- **Alternative text** from Bynder's description or a metaproperty.
+- **Webhooks** bring changes from Bynder into Craft within seconds.
+- **Asset usage** is reported to Bynder's Asset Tracker, so Bynder users see
+  which pages use an asset.
 
-> **Status: beta.** Built against Bynder's documentation and awaiting
-> verification on a live portal — see [Known gaps](#known-gaps).
+> **Status: beta.** Tested on a Bynder sandbox portal; see
+> [Known gaps](#known-gaps).
+
+## Contents
+
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Connecting to Bynder](#connecting-to-bynder)
+- [The filesystem](#the-filesystem)
+- [Working with Bynder assets](#working-with-bynder-assets)
+- [Templates](#templates)
+- [Keeping Craft in sync](#keeping-craft-in-sync)
+- [Alternative text](#alternative-text)
+- [Asset usage](#asset-usage)
+- [Utilities → Bynder](#utilities--bynder)
+- [Environment variables](#environment-variables)
+- [Uninstalling](#uninstalling)
+- [Known gaps](#known-gaps)
+- [Development](#development)
 
 ## Requirements
 
 - Craft CMS 5.0 or later, PHP 8.2 or later
-- A Bynder portal with **Universal Compact View** enabled
-- For transformations: **Dynamic Asset Transformations (DAT)** enabled
-
-### What to ask Bynder Support
-
-Bynder enables these per portal. Send this list to your Bynder contact:
-
-1. Enable Universal Compact View for our portal.
-2. Enable Dynamic Asset Transformations (DAT).
-3. Make Bynder's CDN the default for public files.
-4. Mark the assets editors will use on the website as **public**.
-
-Without DAT the field still works: templates get Bynder's standard web image,
-just without resizing or format conversion.
+- A Bynder portal, and an admin there who can create an OAuth app
+- For transformations: **Dynamic Asset Transformations (DAT)**, which Bynder
+  enables per portal. Without it, images are served at their original size.
 
 ## Installation
 
@@ -43,154 +57,265 @@ composer require b10k/craft-bynder-assets
 php craft plugin/install bynder-assets
 ```
 
-Then open **Settings → Plugins → Bynder Assets** and enter your portal's
-address, e.g. `acme.bynder.com`. An environment variable works too:
+Installing creates a filesystem and a volume, both called **Bynder**. The
+volume's field layout has Title and Alternative Text. The filesystem reads its
+connection from `.env`; add these and you're connected:
 
 ```dotenv
 BYNDER_PORTAL_URL=acme.bynder.com
+BYNDER_CLIENT_ID=…
+BYNDER_CLIENT_SECRET=…
 ```
 
-…and enter `$BYNDER_PORTAL_URL` as the portal address.
+Then open **Utilities → Bynder** and click **Sync now**.
 
-## The field
+On sites that receive their project config from elsewhere (`allowAdminChanges`
+off, or `php craft project-config/apply`), nothing is created: the filesystem
+and volume arrive with the project config like any other.
 
-Create a field of type **Bynder Asset**. Its settings:
+## Connecting to Bynder
+
+### An OAuth app (recommended)
+
+In Bynder, go to **Settings → Advanced Settings → Portal Settings → OAuth
+Apps** and create an app:
+
+- **Grant type:** Client Credentials
+- **Scopes:** `asset:read`, `collection:read`, `meta.assetbank:read`, and
+  `asset.usage:write` if you'll report [asset usage](#asset-usage)
+- **Assigned user:** a user whose permissions cover the assets the website may
+  show. The app sees what that user sees.
+
+Put the client ID and secret in `.env` as above. The plugin exchanges them for
+a short-lived access token and renews it by itself.
+
+### A permanent token
+
+For development, a permanent token from a Bynder user's profile works too. Set
+**Connect with** to *Permanent token* in the filesystem and put the token in
+`.env` as `BYNDER_TOKEN`. A token acts as that user and never expires, so
+prefer an OAuth app on production.
+
+## The filesystem
+
+**Settings → Filesystems → Bynder** holds everything about one portal:
 
 | Setting | What it does |
 | --- | --- |
-| Allowed asset types | Image, video, document, audio. The picker shows only these. |
-| Max assets | `1` for a single file; empty for no limit. |
-| Selection label | The button text. Defaults to “Choose from Bynder”. |
+| Portal | Your portal, e.g. `acme.bynder.com` or `$BYNDER_PORTAL_URL` |
+| Connect with | OAuth app or permanent token |
+| Asset types | Image, video, document, audio, 3D |
+| Collection | Only assets in this collection (its ID) |
+| Tags | Only assets with these tags, comma-separated |
+| Show collections | Collections as sources under the volume |
+| Alternative text | Where alt text is managed, and which Bynder field holds it |
+| Report usage to Bynder | Asset Tracker; needs an integration ID |
 
-Editors click the button, sign in to Bynder in the picker, and pick. They can reorder and remove picked files in the field.
+Several portals, or several slices of one portal, are several filesystems,
+each with its own volume.
+
+## Working with Bynder assets
+
+**Assets** lists the Bynder volume like any other. Expand it to see Bynder's
+collections. Where you'd see **Upload files**, Bynder volumes have **Sync with
+Bynder** (for users who may use Utilities → Bynder).
+
+In entries, any Assets field that includes the Bynder volume can pick Bynder
+assets. Assets fields can't upload into a Bynder volume: Craft won't save a
+field whose upload location is one, and hides **Upload a file** where it
+would land there. Choose a regular volume for uploads.
+
+Title, alternative text (when Bynder manages it), size and dimensions come from
+Bynder and update with every sync.
 
 ## Templates
 
-A field value works both as a single asset and as a list.
+Bynder assets are Craft assets, so templates don't change.
 
-### One image
-
-```twig
-{{ entry.heroImage.img({ width: 1600, height: 900, sizes: '100vw', class: 'hero' }) }}
-```
-
-Renders:
-
-```html
-<img src="…?io=transform:fill,width:1600,height:900,gravity:center"
-     srcset="…width:480… 480w, …width:800… 800w, …width:1200… 1200w, …width:1600… 1600w, …width:2400… 2400w"
-     sizes="100vw" width="1600" height="900" alt="Rider on a gravel road at sunrise"
-     loading="lazy" decoding="async" class="hero">
-```
-
-`img()` takes transform options, `widths` for the srcset steps (by default
-up to twice the `width`, for high-density screens) and any HTML attribute:
-
-```twig
-{{ entry.heroImage.img({
-    width: 1200,
-    height: 675,
-    format: 'webp',
-    quality: 80,
-    position: 'top-center',
-    widths: [600, 900, 1200],
-    sizes: '(min-width: 1024px) 50vw, 100vw',
-    loading: 'eager',
-    fetchpriority: 'high',
-}) }}
-```
-
-### URLs
+### URLs and transforms
 
 ```twig
 {% set image = entry.heroImage.one() %}
 
-{{ image.url }}                                   {# Bynder's web image #}
-{{ image.getUrl({ width: 800, format: 'webp' }) }} {# same call shape as a Craft asset #}
-{{ image.transform({ width: 400, height: 400 }) }}
-{{ image.srcset([400, 800, 1200], { format: 'avif' }) }}
+{{ image.url }}                                         {# Bynder's CDN #}
+{{ image.getUrl({ width: 800, height: 400 }) }}         {# DAT, cropped #}
+{{ image.getUrl({ width: 800, format: 'webp' }) }}      {# DAT, scaled #}
+{{ image.getUrl('hero') }}                              {# a named transform #}
 ```
 
-### Several files
+Transform settings map onto DAT like this:
+
+| Craft | DAT |
+| --- | --- |
+| `mode: 'crop'` | `fill`, with `position` as gravity |
+| `mode: 'fit'`, `'letterbox'` | `fit` |
+| `mode: 'stretch'` | `scale` |
+| one side only | `scale`, the other side in proportion |
+| `format: 'webp'`, `'avif'`, `'jpg'`, `'png'` | `format=` |
+| `quality` | `quality=` (JPG and WebP) |
+
+DAT never enlarges: a transform larger than the original is scaled down to fit
+it, keeping its shape.
+
+### Responsive images
 
 ```twig
-{% for image in entry.gallery %}
-    <figure>
-        {{ image.img({ width: 600, height: 400 }) }}
-        {% if image.copyright %}<figcaption>{{ image.copyright }}</figcaption>{% endif %}
-    </figure>
-{% endfor %}
+{% set image = entry.heroImage.one() %}
+{% do image.setTransform({ width: 1200, height: 600, mode: 'crop', format: 'webp' }) %}
 
-{% for doc in entry.downloads.ofType('document') %}
-    <a href="{{ doc.url }}" download>{{ doc.name }}</a>
-{% endfor %}
+<img src="{{ image.url }}"
+     srcset="{{ image.getSrcset(['400w', '800w', '1200w', '1600w']) }}"
+     sizes="100vw"
+     width="{{ image.width }}" height="{{ image.height }}"
+     alt="{{ image.alt }}"
+     loading="lazy">
 ```
 
-### Transform options
+Each size is its own DAT URL, generated and cached by Bynder's CDN. `getImg()`
+and GraphQL's `url @transform` / `srcset` work the same way.
 
-| Option | Values | Default |
-| --- | --- | --- |
-| `width`, `height` | pixels | — |
-| `mode` | `crop` / `fill` (cover the box), `fit` (inside the box), `stretch` / `scale` | `crop` |
-| `position` | `top-left` … `center-center` … `bottom-right` | `center-center` |
-| `format` | `jpg`, `png`, `webp`, `avif` | Bynder's default |
-| `quality` | 1–100 (JPG and WebP) | Bynder's default |
+### Collections
 
-With only `width` or only `height`, the image is resized proportionally.
-Sizes larger than the original are capped, so Bynder never upscales.
-
-### Asset properties
-
-`id`, `name`, `type` (`image`, `video`, `document`, `audio`), `url`,
-`width`, `height`, `extension`, `description`, `alt` (description, or the
-file name), `copyright`, `tags`, `isLimitedUse()`, `isImage()`,
-`canTransform()`, `thumbnailUrl`, `data('originalUrl')`.
-
-On the field value: `one()`, `all()`, `count`, `isEmpty()`, `ids()`,
-`ofType(type)`, `limit(n)`, plus the single-asset shortcuts `url`,
-`getUrl()`, `transform()`, `srcset()`, `img()`, `name`, `alt`, `width`,
-`height` (they read the first asset).
-
-## Plugin settings
-
-| Setting | Default | Notes |
-| --- | --- | --- |
-| Portal address | — | Required. Accepts `$ENV_VAR`. |
-| Picker language | Auto | Follows the editor's CP language when Bynder supports it (en, nl, de, fr, es). |
-| Hide external assets | Off | Hides assets shared from other portals. |
-| Transformation derivative | `transformBaseUrl` | The DAT derivative. |
-| URL derivative | `webImage` | Used for `asset.url`. |
-| Thumbnail derivative | `thumbnail` | Used in the control panel. |
-| Compact View script | Bynder's v6 CDN script | Change only to pin a version. |
-
-Every setting can also be set in `config/bynder-assets.php`:
-
-```php
-<?php
-
-return [
-    'portalUrl' => '$BYNDER_PORTAL_URL',
-    'language' => 'nl_NL',
-];
+```twig
+{% set lookbook = craft.assets()
+  .volume('bynder')
+  .bynderCollection('3C9A…')
+  .all() %}
 ```
+
+### Video
+
+Videos play from Bynder's MP4 preview, which every browser plays:
+
+```twig
+{% set video = entry.video.one() %}
+<video src="{{ video.url }}" controls playsinline></video>
+```
+
+## Keeping Craft in sync
+
+Three ways, all of them only ever change Craft, never Bynder:
+
+1. **Sync now**, in Utilities → Bynder or the Assets index.
+2. **A scheduled sync** from cron:
+
+   ```bash
+   php craft bynder-assets/sync          # every Bynder volume
+   php craft bynder-assets/sync bynder   # one volume, by handle
+   ```
+
+3. **Webhooks**, for changes within seconds.
+
+A sync adds new assets, updates changed ones and removes assets that left
+Bynder or no longer match the filters. Removing a record never touches a file.
+Collections update with every sync.
+
+### Webhooks
+
+1. Copy the **Webhook URL** from Utilities → Bynder.
+2. In Bynder: **Settings → Portal Settings → Webhooks → Configure New**,
+   protocol **HTTPS**, paste the URL, and pick these events:
+   `asset_bank.media.create`, `asset_bank.media.updated`,
+   `asset_bank.media.meta_updated`, `asset_bank.media.archived`,
+   `asset_bank.media.deleted`.
+3. Craft confirms the subscription by itself. Utilities → Bynder lists every
+   request that arrives.
+
+Bynder sends webhooks through Amazon SNS. Craft accepts a message only when:
+
+- it carries a valid AWS signature,
+- its topic belongs to Bynder's AWS account, and
+- the topic is this site's portal (when the portal's account ID is known).
+
+Anything else waits in the log for an admin to **Trust** it. Even a trusted
+message only tells Craft *which* asset changed; Craft then reads that asset
+from the Bynder API with its own credentials.
+
+Bynder's API can lag a few seconds behind a webhook. Craft notices when it
+still serves the old version and tries again shortly.
+
+#### Webhooks on a local site
+
+Bynder can't reach `*.ddev.site`, `*.test` or `localhost`. Open a tunnel (with
+DDEV: `ddev share`) and put its address in `.env`:
+
+```dotenv
+BYNDER_WEBHOOK_BASE_URL=https://example.ngrok-free.dev
+```
+
+The Webhook URL in Utilities → Bynder then uses it. Most free tunnels change
+address on every start; update `.env` and create a new webhook in Bynder when
+it does (Bynder can't edit a webhook's address).
+
+## Alternative text
+
+Per filesystem, choose where alt text is managed:
+
+- **Bynder** (default): every sync writes Bynder's value; in Craft the field is
+  read-only and says so.
+- **Craft**: editors write it in Craft; Bynder only fills in empty ones.
+
+…and which Bynder field holds it: the **description**, or a **metaproperty**
+such as `AltText`.
+
+The volume's field layout needs the **Alternative Text** field (the volume
+created on install has it).
+
+## Asset usage
+
+With **Report usage to Bynder** on, saving an entry tells Bynder which of its
+assets it uses, and on which URL, per site. Bynder users then see the page on
+the asset's usage tab. Removing an asset from the entry, or deleting the entry,
+removes the usage again. Nested entries (Matrix) count towards the page that
+owns them.
+
+This needs the `asset.usage:write` scope and an **integration ID** issued by
+Bynder (`$BYNDER_INTEGRATION_ID`). To report pages saved before you turned it
+on, use **Report usage for all pages** in Utilities → Bynder.
+
+## Utilities → Bynder
+
+- Every Bynder volume with its connection status, asset count and last sync;
+  **Check connection**, **Sync now** and **Edit filesystem**
+- Missing `.env` variables, by name
+- The Webhook URL, recent webhook requests (raw, for debugging) and trusted
+  senders
+- **Inspect an asset**: one asset exactly as Bynder returns it, by Bynder ID
+  or Craft asset ID
+
+The plugin's **Settings** link leads here too. Who may use it is set by the
+*Utilities → Bynder* permission.
+
+## Environment variables
+
+| Variable | Used for |
+| --- | --- |
+| `BYNDER_PORTAL_URL` | Portal address |
+| `BYNDER_CLIENT_ID`, `BYNDER_CLIENT_SECRET` | OAuth app |
+| `BYNDER_TOKEN` | Permanent token, instead of an OAuth app |
+| `BYNDER_INTEGRATION_ID` | Asset usage |
+| `BYNDER_WEBHOOK_BASE_URL` | Webhook URL on a local site |
+
+The names are the defaults the plugin suggests; any environment variable works.
+
+## Uninstalling
+
+Uninstalling removes every Bynder volume and filesystem, since they can't work
+without the plugin. Craft removes the volumes' asset records with them, so
+entries lose their relations to Bynder assets. Files in Bynder are not
+touched. As with installing, nothing is removed on sites that receive their
+project config from elsewhere.
 
 ## Known gaps
 
-Built from Bynder's public documentation; these still need a live portal:
-
-- The exact `files` derivative names UCV returns (`transformBaseUrl`,
-  `webImage`, `thumbnail`) — all three are configurable in the meantime.
-- Whether DAT accepts a single dimension (`transform:scale,width:800`) — the
-  plugin sends both when the original size is known.
-- DAT's upper size limit (documented as “less than the derivative's
-  dimensions”).
-
-## Roadmap
-
-- OAuth sign-in from the plugin settings, so editors don't log in to Bynder
-- Background check for archived or deleted assets, with a warning in the CP
-- Refreshing alt text and copyright from Bynder
-- GraphQL support for headless sites
+- **Non-public documents and audio** link to Bynder's preview image: Bynder
+  serves the original file only for public assets.
+- **Focus points** set in Bynder aren't used for crops yet; crops use the
+  transform's `position` (default: center).
+- **Collections** don't update through webhooks; Bynder sends no collection
+  events. They update with every sync.
+- **Write-back** (uploading to Bynder from Craft, editing metadata) is not
+  part of this version.
 
 ## Development
 
