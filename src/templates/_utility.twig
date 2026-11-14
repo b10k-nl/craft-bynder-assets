@@ -61,6 +61,9 @@
                     </td>
                     <td class="thin nowrap">
                         <div class="flex flex-nowrap">
+                            {% if currentUser.admin %}
+                                <a class="btn" href="{{ row.fsUrl }}">{{ 'Edit filesystem'|t('bynder-assets') }}</a>
+                            {% endif %}
                             <form method="post" accept-charset="UTF-8">
                                 {{ csrfInput() }}
                                 {{ redirectInput('utilities/bynder-assets') }}
@@ -106,6 +109,9 @@
         id: 'bynder-webhook-url',
         value: webhookUrl,
     }) }}
+    {% if webhooks.isLocal() %}
+        <p class="warning with-icon">{{ 'Bynder can’t reach {host} from the internet. Open a tunnel (with DDEV: `ddev share`) and put its address in `.env` as `BYNDER_WEBHOOK_BASE_URL`, e.g. `BYNDER_WEBHOOK_BASE_URL=https://example.ngrok-free.dev`.'|t('bynder-assets', { host: (webhookUrl|split('/'))[2] })|md(inlineOnly=true) }}</p>
+    {% endif %}
 
     <h3>{{ 'Recent webhook requests'|t('bynder-assets') }}</h3>
     {% if webhookLog is empty %}

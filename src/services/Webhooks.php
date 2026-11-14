@@ -3,6 +3,7 @@
 namespace b10k\bynderassets\services;
 
 use Craft;
+use craft\helpers\App;
 use craft\helpers\UrlHelper;
 use yii\base\Component;
 
@@ -16,12 +17,44 @@ class Webhooks extends Component
     private const LOG_SIZE = 20;
     private const BODY_LIMIT = 20000;
 
+    /** Overrides the address Bynder calls, e.g. a `ddev share` tunnel. */
+    public const BASE_URL_ENV = 'BYNDER_WEBHOOK_BASE_URL';
+
+    /** Hosts the internet can't reach. */
+    private const LOCAL_HOST = '/(^localhost$|^127\.|\.ddev\.site$|\.lndo\.site$|\.test$|\.local$|\.localhost$)/';
+
     /**
      * The address to paste into Bynder: one per site, no parameters.
+     * Built on `BYNDER_WEBHOOK_BASE_URL` when set, else the site URL.
      */
     public function url(): string
     {
-        return UrlHelper::siteUrl(Craft::$app->getConfig()->getGeneral()->actionTrigger . '/bynder-assets/webhook');
+        $path = Craft::$app->getConfig()->getGeneral()->actionTrigger . '/bynder-assets/webhook';
+        $base = $this->baseUrl();
+
+        return $base !== null ? "$base/$path" : UrlHelper::siteUrl($path);
+    }
+
+    public function baseUrl(): ?string
+    {
+        $base = trim((string)App::env(self::BASE_URL_ENV));
+
+        return $base !== '' ? rtrim($base, '/') : null;
+    }
+
+    /**
+     * Whether Bynder can't reach the URL: a local development host.
+     */
+    public function isLocal(): bool
+    {
+        return self::isLocalUrl($this->url());
+    }
+
+    public static function isLocalUrl(string $url): bool
+    {
+        $host = strtolower((string)parse_url($url, PHP_URL_HOST));
+
+        return $host === '' || preg_match(self::LOCAL_HOST, $host) === 1;
     }
 
     /**

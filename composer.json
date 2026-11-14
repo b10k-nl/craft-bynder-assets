@@ -1,6 +1,6 @@
 {
     "name": "b10k/craft-bynder-assets",
-    "description": "Pick Bynder files right in Craft entries and render them through Bynder’s CDN with responsive, on-the-fly transformations.",
+    "description": "Bynder assets in Craft’s own Assets: a read-only volume kept in sync with Bynder, served from Bynder’s CDN with on-the-fly transformations.",
     "type": "craft-plugin",
     "version": "1.0.0-beta.1",
     "homepage": "https://b10k.nl/plugins/bynder-assets/",
@@ -15,7 +15,6 @@
         "assets",
         "images",
         "responsive images",
-        "universal compact view",
         "dynamic asset transformations"
     ],
     "license": "proprietary",

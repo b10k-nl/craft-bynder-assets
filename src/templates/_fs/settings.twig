@@ -181,16 +181,3 @@
         placeholder: '$BYNDER_INTEGRATION_ID',
     }) }}
 </div>
-
-<hr>
-
-<h3>{{ 'Webhook'|t('bynder-assets') }}</h3>
-
-{{ forms.copytextField({
-    label: 'Webhook URL'|t('bynder-assets'),
-    instructions: 'Paste this into Bynder (Settings → Portal Settings → Webhooks → Configure New, protocol HTTPS) and pick the asset events. Craft confirms the subscription by itself. Incoming webhooks are listed in {utility}.'|t('bynder-assets', {
-        utility: tag('a', { href: cpUrl('utilities/bynder-assets'), text: 'Utilities → Bynder'|t('bynder-assets') }),
-    }),
-    id: 'webhookUrl',
-    value: craft.app.plugins.getPlugin('bynder-assets').getWebhooks().url(),
-}) }}

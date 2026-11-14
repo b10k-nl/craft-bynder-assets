@@ -2,7 +2,6 @@
 
 namespace b10k\bynderassets;
 
-use b10k\bynderassets\models\Settings;
 use b10k\dam\Asset;
 use b10k\dam\ProviderInterface;
 use b10k\dam\Transform;
@@ -40,8 +39,16 @@ final class BynderProvider implements ProviderInterface
         'AUDIO' => Asset::TYPE_AUDIO,
     ];
 
-    public function __construct(private readonly Settings $settings)
-    {
+    /**
+     * @param string $urlDerivative Bynder derivative for the plain file URL.
+     * @param string $transformDerivative Derivative whose URL takes DAT parameters.
+     * @param string $thumbnailDerivative Derivative for control-panel thumbnails.
+     */
+    public function __construct(
+        private readonly string $urlDerivative = 'webImage',
+        private readonly string $transformDerivative = 'transformBaseUrl',
+        private readonly string $thumbnailDerivative = 'thumbnail',
+    ) {
     }
 
     public function getHandle(): string
@@ -67,7 +74,7 @@ final class BynderProvider implements ProviderInterface
         $files = is_array($payload['files'] ?? null) ? $payload['files'] : [];
         $originalUrl = self::string($payload['originalUrl'] ?? null);
 
-        $url = $this->fileUrl($files, $this->settings->urlDerivative)
+        $url = $this->fileUrl($files, $this->urlDerivative)
             ?? $this->fileUrl($files, 'webImage')
             ?? $originalUrl
             ?? $this->firstFileUrl($files);
@@ -77,16 +84,16 @@ final class BynderProvider implements ProviderInterface
         }
 
         $type = self::TYPES[strtoupper((string)($payload['type'] ?? ''))] ?? Asset::TYPE_DOCUMENT;
-        $datUrl = $this->fileUrl($files, $this->settings->transformDerivative);
+        $datUrl = $this->fileUrl($files, $this->transformDerivative);
 
         // Original size: the asset's own fields when selected, else the original or DAT file.
         // (Never a derivative such as webImage: that would cap transforms at its size.)
         $width = self::int($payload['width'] ?? null)
             ?? self::int($files['original']['width'] ?? null)
-            ?? self::int($files[$this->settings->transformDerivative]['width'] ?? null);
+            ?? self::int($files[$this->transformDerivative]['width'] ?? null);
         $height = self::int($payload['height'] ?? null)
             ?? self::int($files['original']['height'] ?? null)
-            ?? self::int($files[$this->settings->transformDerivative]['height'] ?? null);
+            ?? self::int($files[$this->transformDerivative]['height'] ?? null);
 
         $name = self::string($payload['name'] ?? null) ?? (string)$id;
 
@@ -96,7 +103,7 @@ final class BynderProvider implements ProviderInterface
             name: $name,
             type: $type,
             url: $url,
-            thumbnailUrl: $this->fileUrl($files, $this->settings->thumbnailDerivative) ?? $this->fileUrl($files, 'thumbnail'),
+            thumbnailUrl: $this->fileUrl($files, $this->thumbnailDerivative) ?? $this->fileUrl($files, 'thumbnail'),
             width: $width,
             height: $height,
             extension: $this->extension($payload, $url),

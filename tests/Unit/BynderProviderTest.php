@@ -3,7 +3,6 @@
 namespace b10k\bynderassets\tests\Unit;
 
 use b10k\bynderassets\BynderProvider;
-use b10k\bynderassets\models\Settings;
 use b10k\dam\Asset;
 use b10k\dam\ProviderRegistry;
 use b10k\dam\Transform;
@@ -20,7 +19,7 @@ final class BynderProviderTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->provider = new BynderProvider(new Settings());
+        $this->provider = new BynderProvider();
         ProviderRegistry::reset();
         ProviderRegistry::register($this->provider);
     }
@@ -114,10 +113,7 @@ final class BynderProviderTest extends TestCase
 
     public function testCustomDerivativeNames(): void
     {
-        $settings = new Settings();
-        $settings->urlDerivative = 'Web';
-        $settings->transformDerivative = 'DAT';
-        $provider = new BynderProvider($settings);
+        $provider = new BynderProvider(urlDerivative: 'Web', transformDerivative: 'DAT');
 
         $asset = $provider->normalize($this->payload(['files' => [
             'Web' => ['url' => 'https://cdn/web.jpg'],

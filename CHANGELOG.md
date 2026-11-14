@@ -7,9 +7,16 @@ adheres to [Semantic Versioning](https://semver.org).
 
 ### Added
 
-- **Bynder Asset** field with Bynder's Universal Compact View picker.
-- Dynamic Asset Transformation URLs: fill, fit, scale and crop with gravity,
-  WebP and AVIF, quality.
-- `img()`, `srcset()` and `transform()` in templates.
-- Plugin settings: portal address (env var aware), picker language, external
-  assets, derivative names, UCV script URL.
+- **Bynder filesystem**: a read-only volume that shows Bynder assets in Craft's
+  own Assets, fields and pickers. No files are copied; Bynder stays the source
+  of truth.
+- Connect with an OAuth app (client credentials) or a permanent token.
+- Filters per volume: asset types, a collection, tags.
+- Bynder collections as sources under the volume.
+- URLs and transforms through Bynder's Dynamic Asset Transformations.
+- Alternative text from Bynder (description or a metaproperty), read-only in
+  Craft, or written in Craft with Bynder filling empty ones.
+- Asset usage reported to Bynder's Asset Tracker.
+- Webhooks: changes in Bynder reach Craft right away.
+- **Utilities → Bynder**: connection status, sync, webhook URL and log.
+- `php craft bynder-assets/sync` for scheduled syncs.

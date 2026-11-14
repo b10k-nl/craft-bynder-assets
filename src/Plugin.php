@@ -2,9 +2,7 @@
 
 namespace b10k\bynderassets;
 
-use b10k\bynderassets\fields\BynderAsset;
 use b10k\bynderassets\fs\BynderFs;
-use b10k\bynderassets\models\Settings;
 use b10k\bynderassets\behaviors\AssetQueryBehavior;
 use b10k\bynderassets\services\Collections;
 use b10k\bynderassets\services\Guard;
@@ -14,8 +12,6 @@ use b10k\bynderassets\services\Urls;
 use b10k\bynderassets\services\Usage;
 use b10k\bynderassets\services\Webhooks;
 use b10k\bynderassets\utilities\BynderUtility;
-use b10k\dam\Dam;
-use b10k\dam\ProviderRegistry;
 use Craft;
 use craft\base\Model;
 use craft\base\Element;
@@ -31,8 +27,8 @@ use craft\events\PopulateElementsEvent;
 use craft\events\RegisterComponentTypesEvent;
 use craft\services\Assets;
 use craft\services\Elements;
-use craft\services\Fields;
 use craft\services\Fs;
+use craft\helpers\UrlHelper;
 use craft\services\Utilities;
 use craft\web\View;
 use yii\base\Event;
@@ -47,7 +43,6 @@ use yii\base\Event;
  * @property-read Records $records
  * @property-read Sync $sync
  * @property-read Urls $urls
- * @method Settings getSettings()
  */
 class Plugin extends BasePlugin
 {
@@ -78,20 +73,12 @@ class Plugin extends BasePlugin
     {
         parent::init();
 
-        Dam::bootstrap();
-        ProviderRegistry::register($this->getProvider());
-
         Event::on(Fs::class, Fs::EVENT_REGISTER_FILESYSTEM_TYPES, static function (RegisterComponentTypesEvent $event): void {
             $event->types[] = BynderFs::class;
         });
 
         Event::on(Utilities::class, Utilities::EVENT_REGISTER_UTILITIES, static function (RegisterComponentTypesEvent $event): void {
             $event->types[] = BynderUtility::class;
-        });
-
-        // The picker field (Universal Compact View), for sites that prefer it.
-        Event::on(Fields::class, Fields::EVENT_REGISTER_FIELD_TYPES, static function (RegisterComponentTypesEvent $event): void {
-            $event->types[] = BynderAsset::class;
         });
 
         Event::on(Asset::class, Asset::EVENT_BEFORE_DEFINE_URL, [$this->getUrls(), 'handleBeforeDefineUrl']);
@@ -136,7 +123,7 @@ class Plugin extends BasePlugin
 
     public function getProvider(): BynderProvider
     {
-        return $this->provider ??= new BynderProvider($this->getSettings());
+        return $this->provider ??= new BynderProvider();
     }
 
     public function getRecords(): Records
@@ -181,16 +168,13 @@ class Plugin extends BasePlugin
         return $this->get('urls');
     }
 
-    protected function createSettingsModel(): ?Model
+    /**
+     * Settings live where they belong: each Bynder filesystem holds its
+     * portal's setup, and Utilities → Bynder the day-to-day. The plugin's
+     * own “Settings” link leads there.
+     */
+    public function getSettingsResponse(): mixed
     {
-        return new Settings();
-    }
-
-    protected function settingsHtml(): ?string
-    {
-        return Craft::$app->getView()->renderTemplate('bynder-assets/_settings', [
-            'settings' => $this->getSettings(),
-            'languages' => Settings::UCV_LANGUAGES,
-        ]);
+        return Craft::$app->getResponse()->redirect(UrlHelper::cpUrl('utilities/' . BynderUtility::id()));
     }
 }

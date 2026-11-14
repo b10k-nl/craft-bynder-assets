@@ -6,6 +6,7 @@ use b10k\bynderassets\fs\BynderFs;
 use b10k\bynderassets\Plugin;
 use Craft;
 use craft\base\Utility;
+use craft\helpers\UrlHelper;
 use craft\models\Volume;
 
 /**
@@ -40,6 +41,7 @@ class BynderUtility extends Utility
 
             return [
                 'volume' => $volume,
+                'fsUrl' => UrlHelper::cpUrl('settings/filesystems/' . $fs->handle),
                 'portal' => $fs->getPortalDomain(),
                 'filters' => $fs->getMediaQuery(),
                 'count' => $plugin->getRecords()->countForVolume((int)$volume->id),
@@ -52,6 +54,7 @@ class BynderUtility extends Utility
             'volumes' => $volumes,
             'usageEnabled' => $plugin->getUsage()->isEnabled(),
             'webhookUrl' => $plugin->getWebhooks()->url(),
+            'webhooks' => $plugin->getWebhooks(),
             'webhookLog' => $plugin->getWebhooks()->recent(),
             'check' => $session->getFlash('bynderAssetsCheck', null, true),
         ]);
