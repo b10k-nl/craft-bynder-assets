@@ -10,6 +10,8 @@ adheres to [Semantic Versioning](https://semver.org).
 - **Bynder filesystem**: a read-only volume that shows Bynder assets in Craft's
   own Assets, fields and pickers. No files are copied; Bynder stays the source
   of truth.
+- Installing creates a ready “Bynder” filesystem and volume that read their
+  connection from `.env`; uninstalling removes Bynder volumes and filesystems.
 - Connect with an OAuth app (client credentials) or a permanent token.
 - Filters per volume: asset types, a collection, tags.
 - Bynder collections as sources under the volume.

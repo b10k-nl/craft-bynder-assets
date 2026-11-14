@@ -52,7 +52,30 @@ class UtilityController extends Controller
         $volume = $this->volume();
         Queue::push(new SyncJob(['volumeId' => (int)$volume->id]));
 
-        return $this->asSuccess(Craft::t('bynder-assets', 'Sync of “{volume}” queued.', ['volume' => $volume->name]));
+        return $this->asSuccess(
+            Craft::t('bynder-assets', 'Sync of “{volume}” queued.', ['volume' => $volume->name]),
+            ['queuedAt' => time()],
+        );
+    }
+
+    /**
+     * When the volume last finished syncing, for the Assets index to wait on.
+     */
+    public function actionSyncStatus(): Response
+    {
+        $volume = $this->volume();
+        $sync = Plugin::getInstance()->getSync();
+        $last = $sync->lastResult($volume);
+        $status = $sync->connectionStatus($volume);
+
+        return $this->asJson([
+            'time' => $last['time'] ?? null,
+            'summary' => $last['summary'] ?? null,
+            'errors' => $last['errors'] ?? [],
+            // A sync that failed outright leaves no result, only a failed status.
+            'failedAt' => $status && !$status['ok'] ? ($status['time'] ?? null) : null,
+            'failure' => $status['message'] ?? null,
+        ]);
     }
 
     public function actionSyncAll(): ?Response
@@ -86,9 +109,10 @@ class UtilityController extends Controller
 
     private function volume(): Volume
     {
-        $id = (int)$this->request->getRequiredBodyParam('volumeId');
+        $id = (int)$this->request->getBodyParam('volumeId');
+        $uid = (string)$this->request->getBodyParam('volumeUid');
         foreach (Plugin::getInstance()->getSync()->getBynderVolumes() as $volume) {
-            if ((int)$volume->id === $id) {
+            if (($id && (int)$volume->id === $id) || ($uid !== '' && $volume->uid === $uid)) {
                 return $volume;
             }
         }

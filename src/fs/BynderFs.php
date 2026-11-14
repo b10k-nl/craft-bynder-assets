@@ -111,6 +111,27 @@ class BynderFs extends Fs
         return $alt !== '' ? $alt : null;
     }
 
+    /**
+     * Environment variables this filesystem refers to that aren't set —
+     * the usual reason a fresh install can't connect.
+     *
+     * @return string[] Names, e.g. `BYNDER_CLIENT_SECRET`.
+     */
+    public function missingEnvVars(): array
+    {
+        $values = [$this->portalUrl];
+        $values = [...$values, ...($this->authMethod === self::AUTH_TOKEN ? [$this->token] : [$this->clientId, $this->clientSecret])];
+
+        $missing = [];
+        foreach ($values as $value) {
+            if (preg_match('/^\$(\w+)$/', trim($value), $m) && App::env($m[1]) === null) {
+                $missing[] = $m[1];
+            }
+        }
+
+        return $missing;
+    }
+
     public function getUsageIntegrationId(): ?string
     {
         if (!$this->reportUsage) {

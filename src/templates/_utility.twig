@@ -37,6 +37,9 @@
                         {% endif %}
                         <span class="status {{ statusClass }}" title="{{ statusLabel }}" role="img" aria-label="{{ statusLabel }}"></span>
                         <a href="{{ cpUrl('assets/' ~ row.volume.handle) }}">{{ row.volume.name|t('site') }}</a>
+                        {% if row.missingEnv is not empty %}
+                            <div class="warning smalltext">{{ 'Add to `.env`: {vars}'|t('bynder-assets', { vars: row.missingEnv|map(v => '`' ~ v ~ '`')|join(', ') })|md(inlineOnly=true) }}</div>
+                        {% endif %}
                         {% if status and not status.ok %}
                             <div class="error smalltext">{{ statusLabel }}</div>
                         {% endif %}

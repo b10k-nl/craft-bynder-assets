@@ -43,6 +43,7 @@ class BynderUtility extends Utility
                 'volume' => $volume,
                 'fsUrl' => UrlHelper::cpUrl('settings/filesystems/' . $fs->handle),
                 'portal' => $fs->getPortalDomain(),
+                'missingEnv' => $fs->missingEnvVars(),
                 'filters' => $fs->getMediaQuery(),
                 'count' => $plugin->getRecords()->countForVolume((int)$volume->id),
                 'last' => $plugin->getSync()->lastResult($volume),

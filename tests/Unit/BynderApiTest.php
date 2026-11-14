@@ -87,4 +87,15 @@ final class BynderApiTest extends TestCase
         $this->assertFalse((new BynderFs(['collectionId' => 'C1']))->hasCollections());
         $this->assertFalse((new BynderFs(['showCollections' => false]))->hasCollections());
     }
+
+    public function testMissingEnvVars(): void
+    {
+        $fs = new BynderFs(['portalUrl' => '$B10K_TEST_UNSET_PORTAL', 'clientId' => '$B10K_TEST_UNSET_ID', 'clientSecret' => 'literal']);
+        $this->assertSame(['B10K_TEST_UNSET_PORTAL', 'B10K_TEST_UNSET_ID'], $fs->missingEnvVars());
+
+        putenv('B10K_TEST_SET_PORTAL=acme.bynder.com');
+        $fs = new BynderFs(['portalUrl' => '$B10K_TEST_SET_PORTAL', 'authMethod' => 'token', 'token' => '$B10K_TEST_UNSET_TOKEN']);
+        $this->assertSame(['B10K_TEST_UNSET_TOKEN'], $fs->missingEnvVars());
+        putenv('B10K_TEST_SET_PORTAL');
+    }
 }

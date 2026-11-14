@@ -9,9 +9,11 @@ use b10k\bynderassets\services\Guard;
 use b10k\bynderassets\services\Records;
 use b10k\bynderassets\services\Sync;
 use b10k\bynderassets\services\Urls;
+use b10k\bynderassets\services\Setup;
 use b10k\bynderassets\services\Usage;
 use b10k\bynderassets\services\Webhooks;
 use b10k\bynderassets\utilities\BynderUtility;
+use b10k\bynderassets\web\assets\cp\CpAsset;
 use Craft;
 use craft\base\Model;
 use craft\base\Element;
@@ -65,6 +67,7 @@ class Plugin extends BasePlugin
                 'collections' => Collections::class,
                 'usage' => Usage::class,
                 'webhooks' => Webhooks::class,
+                'setup' => Setup::class,
             ],
         ];
     }
@@ -80,6 +83,26 @@ class Plugin extends BasePlugin
         Event::on(Utilities::class, Utilities::EVENT_REGISTER_UTILITIES, static function (RegisterComponentTypesEvent $event): void {
             $event->types[] = BynderUtility::class;
         });
+
+        // Assets index: “Sync with Bynder” instead of “Upload files” on Bynder volumes.
+        if (Craft::$app->getRequest()->getIsCpRequest() && !Craft::$app->getRequest()->getIsConsoleRequest()) {
+            Craft::$app->onInit(function(): void {
+                $user = Craft::$app->getUser();
+                if ($user->getIsGuest() || Craft::$app->getRequest()->getAcceptsJson()) {
+                    return;
+                }
+                $view = Craft::$app->getView();
+                $view->registerAssetBundle(CpAsset::class);
+                $view->registerJsWithVars(fn($config) => "window.BynderAssetsCp = $config;", [[
+                    'canSync' => $user->checkPermission('utility:' . BynderUtility::id()),
+                ]], View::POS_HEAD);
+                $view->registerTranslations('bynder-assets', [
+                    'Sync with Bynder',
+                    'Sync queued.',
+                    'Couldn’t sync with Bynder.',
+                ]);
+            });
+        }
 
         Event::on(Asset::class, Asset::EVENT_BEFORE_DEFINE_URL, [$this->getUrls(), 'handleBeforeDefineUrl']);
         Event::on(Assets::class, Assets::EVENT_DEFINE_THUMB_URL, [$this->getUrls(), 'handleThumbUrl']);
@@ -166,6 +189,29 @@ class Plugin extends BasePlugin
     {
         /** @var Urls */
         return $this->get('urls');
+    }
+
+    public function getSetup(): Setup
+    {
+        /** @var Setup */
+        return $this->get('setup');
+    }
+
+    /**
+     * A ready “Bynder” filesystem and volume, reading their connection
+     * from `.env` — see Utilities → Bynder for what's still missing.
+     */
+    protected function afterInstall(): void
+    {
+        $this->getSetup()->install();
+    }
+
+    /**
+     * Bynder volumes and filesystems go with the plugin; files in Bynder stay.
+     */
+    protected function beforeUninstall(): void
+    {
+        $this->getSetup()->uninstall();
     }
 
     /**
