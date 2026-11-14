@@ -1,6 +1,6 @@
-# Bynder Assets for Craft CMS
+# Bynder Assets
 
-Your Bynder assets in Craft's own Assets: browse them, pick them in any
+The Bynder plugin for Craft CMS. Your Bynder assets in Craft's own Assets: browse them, pick them in any
 Assets field, and render them through Bynder's CDN with responsive,
 on-the-fly transformations.
 
@@ -38,6 +38,7 @@ account still see exactly what the Bynder team published.
 - [Alternative text](#alternative-text)
 - [Asset usage](#asset-usage)
 - [Utilities → Bynder](#utilities--bynder)
+- [Access and permissions](#access-and-permissions)
 - [Environment variables](#environment-variables)
 - [Uninstalling](#uninstalling)
 - [Known gaps](#known-gaps)
@@ -285,6 +286,24 @@ on, use **Report usage for all pages** in Utilities → Bynder.
 
 The plugin's **Settings** link leads here too. Who may use it is set by the
 *Utilities → Bynder* permission.
+
+## Access and permissions
+
+Two gates, one after the other:
+
+1. **Bynder decides what reaches Craft.** The volume holds what the OAuth
+   app's assigned user may see, narrowed by the filesystem's filters (types,
+   collection, tags). Give that user access to what the website may show, and
+   nothing more; a collection or a tag such as `website` makes a clear line.
+2. **Craft decides who sees it in Craft.** From there on, Bynder assets are
+   Craft assets: control-panel users need the volume's permissions, and
+   GraphQL schemas need *View assets* for the Bynder volume, exactly as for
+   any other volume.
+
+Asset URLs, including transforms, are served by Bynder's CDN and can be opened
+by anyone who has them, like files in a public Craft volume. Bynder's
+*limited* flag and per-user permissions inside Bynder don't carry over: once
+an asset is in the volume, Craft treats it like any other.
 
 ## Environment variables
 
