@@ -1,0 +1,196 @@
+{% import '_includes/forms' as forms %}
+
+{{ forms.autosuggestField({
+    label: 'Portal address'|t('bynder-assets'),
+    instructions: 'Your Bynder portal, e.g. `acme.bynder.com`, or an environment variable such as `$BYNDER_PORTAL_URL`.'|t('bynder-assets'),
+    id: 'portalUrl',
+    name: 'portalUrl',
+    value: fs.portalUrl,
+    suggestEnvVars: true,
+    required: true,
+    errors: fs.getErrors('portalUrl'),
+}) }}
+
+{{ forms.selectField({
+    label: 'Connect with'|t('bynder-assets'),
+    id: 'authMethod',
+    name: 'authMethod',
+    value: fs.authMethod,
+    options: [
+        { value: 'oauth', label: 'OAuth app (recommended)'|t('bynder-assets') },
+        { value: 'token', label: 'Permanent token'|t('bynder-assets') },
+    ],
+    toggle: true,
+    targetPrefix: 'bynder-auth-',
+}) }}
+
+<div id="bynder-auth-oauth"{% if fs.authMethod != 'oauth' %} class="hidden"{% endif %}>
+    <p class="light">
+        {{ 'In Bynder, go to Settings → OAuth Apps and register an app with the Client Credentials grant and these scopes:'|t('bynder-assets') }}
+        {% for scope in scopes %}<code>{{ scope }}</code>{% if not loop.last %}, {% endif %}{% endfor %}.
+        {{ 'The app acts as its assigned Bynder user, so give that user access to the assets the site should see.'|t('bynder-assets') }}
+    </p>
+
+    {{ forms.autosuggestField({
+        label: 'Client ID'|t('bynder-assets'),
+        id: 'clientId',
+        name: 'clientId',
+        value: fs.clientId,
+        suggestEnvVars: true,
+        required: true,
+        errors: fs.getErrors('clientId'),
+        placeholder: '$BYNDER_CLIENT_ID',
+    }) }}
+
+    {{ forms.autosuggestField({
+        label: 'Client secret'|t('bynder-assets'),
+        id: 'clientSecret',
+        name: 'clientSecret',
+        value: fs.clientSecret,
+        suggestEnvVars: true,
+        required: true,
+        errors: fs.getErrors('clientSecret'),
+        placeholder: '$BYNDER_CLIENT_SECRET',
+    }) }}
+</div>
+
+<div id="bynder-auth-token"{% if fs.authMethod != 'token' %} class="hidden"{% endif %}>
+    {{ forms.autosuggestField({
+        label: 'Permanent token'|t('bynder-assets'),
+        instructions: 'For development. A token works with the permissions of the user it was created for.'|t('bynder-assets'),
+        id: 'token',
+        name: 'token',
+        value: fs.token,
+        suggestEnvVars: true,
+        required: true,
+        errors: fs.getErrors('token'),
+        placeholder: '$BYNDER_TOKEN',
+    }) }}
+</div>
+
+<hr>
+
+<h3>{{ 'Which assets'|t('bynder-assets') }}</h3>
+<p class="light">{{ 'Craft keeps a reference for every Bynder asset that matches these filters; files stay in Bynder. Run `php craft bynder-assets/sync` to bring them in.'|t('bynder-assets') }}</p>
+
+{{ forms.checkboxGroupField({
+    label: 'Asset types'|t('bynder-assets'),
+    id: 'assetTypes',
+    name: 'assetTypes',
+    options: typeOptions,
+    values: fs.assetTypes,
+    errors: fs.getErrors('assetTypes'),
+}) }}
+
+{{ forms.autosuggestField({
+    label: 'Collection'|t('bynder-assets'),
+    instructions: 'Only assets in this Bynder collection (its ID). Leave empty for all assets.'|t('bynder-assets'),
+    id: 'collectionId',
+    name: 'collectionId',
+    value: fs.collectionId,
+    suggestEnvVars: true,
+    code: true,
+}) }}
+
+{{ forms.autosuggestField({
+    label: 'Tags'|t('bynder-assets'),
+    instructions: 'Only assets with these tags, comma-separated, e.g. `website`. Leave empty for all assets.'|t('bynder-assets'),
+    id: 'tags',
+    name: 'tags',
+    value: fs.tags,
+    suggestEnvVars: true,
+}) }}
+
+{{ forms.lightswitchField({
+    label: 'Show collections'|t('bynder-assets'),
+    instructions: 'List Bynder collections under the volume in the Assets index and asset pickers. An asset in several collections shows in each. Not used when the volume is limited to one collection.'|t('bynder-assets'),
+    id: 'showCollections',
+    name: 'showCollections',
+    on: fs.showCollections,
+}) }}
+
+<hr>
+
+<h3>{{ 'Alternative text'|t('bynder-assets') }}</h3>
+
+{{ forms.selectField({
+    label: 'Managed in'|t('bynder-assets'),
+    instructions: 'Where editors write alternative text.'|t('bynder-assets'),
+    id: 'altOwner',
+    name: 'altOwner',
+    value: fs.altOwner,
+    options: [
+        { value: 'bynder', label: 'Bynder — synced to Craft, read-only there'|t('bynder-assets') },
+        { value: 'craft', label: 'Craft — Bynder only fills in empty ones'|t('bynder-assets') },
+    ],
+}) }}
+
+{{ forms.selectField({
+    label: 'Bynder field'|t('bynder-assets'),
+    instructions: 'Which Bynder field holds alternative text.'|t('bynder-assets'),
+    id: 'altSource',
+    name: 'altSource',
+    value: fs.altSource,
+    options: [
+        { value: 'description', label: 'Description'|t('bynder-assets') },
+        { value: 'metaproperty', label: 'A metaproperty'|t('bynder-assets') },
+    ],
+    toggle: true,
+    targetPrefix: 'bynder-alt-',
+}) }}
+
+<div id="bynder-alt-metaproperty"{% if fs.altSource != 'metaproperty' %} class="hidden"{% endif %}>
+    {{ forms.autosuggestField({
+        label: 'Metaproperty'|t('bynder-assets'),
+        instructions: 'The metaproperty’s name in Bynder (Settings → Taxonomy → Metaproperties), e.g. `AltText`.'|t('bynder-assets'),
+        id: 'altMetaproperty',
+        name: 'altMetaproperty',
+        value: fs.altMetaproperty,
+        suggestEnvVars: true,
+        required: true,
+        errors: fs.getErrors('altMetaproperty'),
+        placeholder: 'AltText',
+    }) }}
+</div>
+
+<p class="light">{{ 'The volume’s field layout needs the Alternative Text field for it to show on assets.'|t('bynder-assets') }}</p>
+
+<hr>
+
+<h3>{{ 'Asset usage'|t('bynder-assets') }}</h3>
+
+{{ forms.lightswitchField({
+    label: 'Report usage to Bynder'|t('bynder-assets'),
+    instructions: 'When an entry is saved, tell Bynder which of its assets are used on which page, so Bynder users see it on the asset’s usage tab. Needs the `asset.usage:write` scope.'|t('bynder-assets'),
+    id: 'reportUsage',
+    name: 'reportUsage',
+    on: fs.reportUsage,
+    toggle: 'bynder-usage-settings',
+}) }}
+
+<div id="bynder-usage-settings"{% if not fs.reportUsage %} class="hidden"{% endif %}>
+    {{ forms.autosuggestField({
+        label: 'Integration ID'|t('bynder-assets'),
+        instructions: 'The ID Bynder files usage under, issued by Bynder for this integration.'|t('bynder-assets'),
+        id: 'usageIntegrationId',
+        name: 'usageIntegrationId',
+        value: fs.usageIntegrationId,
+        suggestEnvVars: true,
+        required: true,
+        errors: fs.getErrors('usageIntegrationId'),
+        placeholder: '$BYNDER_INTEGRATION_ID',
+    }) }}
+</div>
+
+<hr>
+
+<h3>{{ 'Webhook'|t('bynder-assets') }}</h3>
+
+{{ forms.copytextField({
+    label: 'Webhook URL'|t('bynder-assets'),
+    instructions: 'Paste this into Bynder (Settings → Portal Settings → Webhooks → Configure New, protocol HTTPS) and pick the asset events. Craft confirms the subscription by itself. Incoming webhooks are listed in {utility}.'|t('bynder-assets', {
+        utility: tag('a', { href: cpUrl('utilities/bynder-assets'), text: 'Utilities → Bynder'|t('bynder-assets') }),
+    }),
+    id: 'webhookUrl',
+    value: craft.app.plugins.getPlugin('bynder-assets').getWebhooks().url(),
+}) }}

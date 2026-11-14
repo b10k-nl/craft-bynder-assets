@@ -1,0 +1,75 @@
+{% import '_includes/forms' as forms %}
+
+{{ forms.autosuggestField({
+    label: 'Portal address'|t('bynder-assets'),
+    instructions: 'Your Bynder portal, e.g. `acme.bynder.com`. An environment variable such as `$BYNDER_PORTAL_URL` lets each environment use its own portal.'|t('bynder-assets'),
+    id: 'portalUrl',
+    name: 'portalUrl',
+    value: settings.portalUrl,
+    suggestEnvVars: true,
+    required: true,
+    errors: settings.getErrors('portalUrl'),
+}) }}
+
+{{ forms.selectField({
+    label: 'Picker language'|t('bynder-assets'),
+    instructions: 'The language of Bynder’s picker. “Auto” follows each editor’s control-panel language.'|t('bynder-assets'),
+    id: 'language',
+    name: 'language',
+    value: settings.language,
+    options: [{ value: '', label: 'Auto'|t('bynder-assets') }]|merge(languages|map(l => { value: l, label: l })),
+}) }}
+
+{{ forms.lightswitchField({
+    label: 'Hide external assets'|t('bynder-assets'),
+    instructions: 'Hide assets and collections shared from other portals in the picker.'|t('bynder-assets'),
+    id: 'hideExternalAccess',
+    name: 'hideExternalAccess',
+    on: settings.hideExternalAccess,
+}) }}
+
+<hr>
+
+<h2>{{ 'Derivatives'|t('bynder-assets') }}</h2>
+<p class="light">{{ 'Bynder’s defaults work for most portals. Change these only if your portal names its derivatives differently. Transformations need Dynamic Asset Transformations, which Bynder Support enables per portal.'|t('bynder-assets') }}</p>
+
+{{ forms.textField({
+    label: 'Transformation derivative'|t('bynder-assets'),
+    instructions: 'The derivative whose URL accepts transformation parameters.'|t('bynder-assets'),
+    id: 'transformDerivative',
+    name: 'transformDerivative',
+    value: settings.transformDerivative,
+    code: true,
+    errors: settings.getErrors('transformDerivative'),
+}) }}
+
+{{ forms.textField({
+    label: 'URL derivative'|t('bynder-assets'),
+    instructions: 'Used for `asset.url` when no transformation is applied.'|t('bynder-assets'),
+    id: 'urlDerivative',
+    name: 'urlDerivative',
+    value: settings.urlDerivative,
+    code: true,
+    errors: settings.getErrors('urlDerivative'),
+}) }}
+
+{{ forms.textField({
+    label: 'Thumbnail derivative'|t('bynder-assets'),
+    instructions: 'Used for thumbnails in the control panel.'|t('bynder-assets'),
+    id: 'thumbnailDerivative',
+    name: 'thumbnailDerivative',
+    value: settings.thumbnailDerivative,
+    code: true,
+    errors: settings.getErrors('thumbnailDerivative'),
+}) }}
+
+{{ forms.autosuggestField({
+    label: 'Compact View script'|t('bynder-assets'),
+    instructions: 'Change only to pin a specific Universal Compact View version.'|t('bynder-assets'),
+    id: 'ucvScriptUrl',
+    name: 'ucvScriptUrl',
+    value: settings.ucvScriptUrl,
+    suggestEnvVars: true,
+    placeholder: 'https://ucv.bynder.com/…',
+    errors: settings.getErrors('ucvScriptUrl'),
+}) }}

@@ -1,0 +1,11 @@
+parameters:
+    level: 6
+    paths:
+        - src
+    bootstrapFiles:
+        - tests/bootstrap.php
+    treatPhpDocTypesAsCertain: false
+    # Craft aliases a global `Craft` class at runtime (Craft::$app, Craft::t()).
+    # Vanilla PHPStan can't see that alias; craftcms/phpstan is the full fix.
+    ignoreErrors:
+        - '#unknown class Craft#'

@@ -1,0 +1,196 @@
+<?php
+
+namespace b10k\bynderassets;
+
+use b10k\bynderassets\fields\BynderAsset;
+use b10k\bynderassets\fs\BynderFs;
+use b10k\bynderassets\models\Settings;
+use b10k\bynderassets\behaviors\AssetQueryBehavior;
+use b10k\bynderassets\services\Collections;
+use b10k\bynderassets\services\Guard;
+use b10k\bynderassets\services\Records;
+use b10k\bynderassets\services\Sync;
+use b10k\bynderassets\services\Urls;
+use b10k\bynderassets\services\Usage;
+use b10k\bynderassets\services\Webhooks;
+use b10k\bynderassets\utilities\BynderUtility;
+use b10k\dam\Dam;
+use b10k\dam\ProviderRegistry;
+use Craft;
+use craft\base\Model;
+use craft\base\Element;
+use craft\base\Plugin as BasePlugin;
+use craft\elements\Asset;
+use craft\fields\Assets as AssetsField;
+use craft\models\FieldLayout;
+use craft\db\Query;
+use craft\elements\db\AssetQuery;
+use craft\events\DefineBehaviorsEvent;
+use craft\elements\db\ElementQuery;
+use craft\events\PopulateElementsEvent;
+use craft\events\RegisterComponentTypesEvent;
+use craft\services\Assets;
+use craft\services\Elements;
+use craft\services\Fields;
+use craft\services\Fs;
+use craft\services\Utilities;
+use craft\web\View;
+use yii\base\Event;
+
+/**
+ * Bynder Assets — Bynder as a volume in Craft's own Assets.
+ *
+ * A Bynder filesystem gives a volume whose assets are references to Bynder:
+ * no files are copied, URLs and transforms go to Bynder's CDN, and a sync
+ * keeps the references in step with the portal.
+ *
+ * @property-read Records $records
+ * @property-read Sync $sync
+ * @property-read Urls $urls
+ * @method Settings getSettings()
+ */
+class Plugin extends BasePlugin
+{
+    public string $schemaVersion = '1.3.0';
+    public bool $hasCpSettings = true;
+
+    private ?BynderProvider $provider = null;
+
+    /**
+     * @return array<string,mixed>
+     */
+    public static function config(): array
+    {
+        return [
+            'components' => [
+                'records' => Records::class,
+                'sync' => Sync::class,
+                'urls' => Urls::class,
+                'guard' => Guard::class,
+                'collections' => Collections::class,
+                'usage' => Usage::class,
+                'webhooks' => Webhooks::class,
+            ],
+        ];
+    }
+
+    public function init(): void
+    {
+        parent::init();
+
+        Dam::bootstrap();
+        ProviderRegistry::register($this->getProvider());
+
+        Event::on(Fs::class, Fs::EVENT_REGISTER_FILESYSTEM_TYPES, static function (RegisterComponentTypesEvent $event): void {
+            $event->types[] = BynderFs::class;
+        });
+
+        Event::on(Utilities::class, Utilities::EVENT_REGISTER_UTILITIES, static function (RegisterComponentTypesEvent $event): void {
+            $event->types[] = BynderUtility::class;
+        });
+
+        // The picker field (Universal Compact View), for sites that prefer it.
+        Event::on(Fields::class, Fields::EVENT_REGISTER_FIELD_TYPES, static function (RegisterComponentTypesEvent $event): void {
+            $event->types[] = BynderAsset::class;
+        });
+
+        Event::on(Asset::class, Asset::EVENT_BEFORE_DEFINE_URL, [$this->getUrls(), 'handleBeforeDefineUrl']);
+        Event::on(Assets::class, Assets::EVENT_DEFINE_THUMB_URL, [$this->getUrls(), 'handleThumbUrl']);
+
+        // Files are managed in Bynder: no upload, replace, rename, move, edit or delete in Craft.
+        $guard = $this->getGuard();
+        // Bynder collections as sources; registered first so the guard locks them too.
+        Event::on(Asset::class, Element::EVENT_REGISTER_SOURCES, [$this->getCollections(), 'handleSources']);
+        Event::on(AssetQuery::class, Query::EVENT_DEFINE_BEHAVIORS, static function(DefineBehaviorsEvent $event): void {
+            $event->behaviors['bynderAssets'] = AssetQueryBehavior::class;
+        });
+        Event::on(Asset::class, Element::EVENT_REGISTER_SOURCES, [$guard, 'handleSources']);
+        Event::on(Asset::class, Element::EVENT_REGISTER_ACTIONS, [$guard, 'handleActions']);
+        Event::on(Asset::class, Element::EVENT_DEFINE_ACTION_MENU_ITEMS, [$guard, 'handleActionMenuItems']);
+        Event::on(FieldLayout::class, FieldLayout::EVENT_CREATE_FORM, [$guard, 'handleCreateForm']);
+        Event::on(Asset::class, Element::EVENT_BEFORE_SAVE, [$guard, 'handleBeforeSave']);
+        Event::on(AssetsField::class, Model::EVENT_AFTER_VALIDATE, [$guard, 'handleAssetsFieldValidate']);
+        if (Craft::$app->getRequest()->getIsCpRequest()) {
+            Event::on(View::class, View::EVENT_AFTER_RENDER_TEMPLATE, [$guard, 'handleAfterRenderTemplate']);
+        }
+
+        // Tell Bynder where its assets are used (only for volumes with an integration ID).
+        $usage = $this->getUsage();
+        Event::on(Elements::class, Elements::EVENT_AFTER_SAVE_ELEMENT, [$usage, 'handleAfterSave']);
+        Event::on(Elements::class, Elements::EVENT_AFTER_DELETE_ELEMENT, [$usage, 'handleAfterDelete']);
+        Event::on(Elements::class, Elements::EVENT_AFTER_RESTORE_ELEMENT, [$usage, 'handleAfterSave']);
+
+        // One query for the Bynder data of every asset on a page, not one per asset.
+        Event::on(AssetQuery::class, ElementQuery::EVENT_AFTER_POPULATE_ELEMENTS, function (PopulateElementsEvent $event): void {
+            $ids = [];
+            foreach ($event->elements as $element) {
+                if ($element instanceof Asset && $element->id) {
+                    $ids[] = (int)$element->id;
+                }
+            }
+            if ($ids !== []) {
+                $this->getRecords()->prime($ids);
+            }
+        });
+    }
+
+    public function getProvider(): BynderProvider
+    {
+        return $this->provider ??= new BynderProvider($this->getSettings());
+    }
+
+    public function getRecords(): Records
+    {
+        /** @var Records */
+        return $this->get('records');
+    }
+
+    public function getSync(): Sync
+    {
+        /** @var Sync */
+        return $this->get('sync');
+    }
+
+    public function getCollections(): Collections
+    {
+        /** @var Collections */
+        return $this->get('collections');
+    }
+
+    public function getGuard(): Guard
+    {
+        /** @var Guard */
+        return $this->get('guard');
+    }
+
+    public function getWebhooks(): Webhooks
+    {
+        /** @var Webhooks */
+        return $this->get('webhooks');
+    }
+
+    public function getUsage(): Usage
+    {
+        /** @var Usage */
+        return $this->get('usage');
+    }
+
+    public function getUrls(): Urls
+    {
+        /** @var Urls */
+        return $this->get('urls');
+    }
+
+    protected function createSettingsModel(): ?Model
+    {
+        return new Settings();
+    }
+
+    protected function settingsHtml(): ?string
+    {
+        return Craft::$app->getView()->renderTemplate('bynder-assets/_settings', [
+            'settings' => $this->getSettings(),
+            'languages' => Settings::UCV_LANGUAGES,
+        ]);
+    }
+}

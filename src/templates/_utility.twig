@@ -1,0 +1,170 @@
+{% import '_includes/forms' as forms %}
+
+{% if volumes is empty %}
+    <p>{{ 'No volumes use a Bynder filesystem yet.'|t('bynder-assets') }}</p>
+    <p class="light">
+        {{ 'Create a filesystem of type Bynder in {fs}, then a volume that uses it in {volumes}.'|t('bynder-assets', {
+            fs: tag('a', { href: cpUrl('settings/filesystems'), text: 'Settings → Filesystems'|t('bynder-assets') }),
+            volumes: tag('a', { href: cpUrl('settings/assets'), text: 'Settings → Assets'|t('bynder-assets') }),
+        })|raw }}
+    </p>
+{% else %}
+    <table class="data fullwidth">
+        <thead>
+            <tr>
+                <th>{{ 'Volume'|t('app') }}</th>
+                <th>{{ 'Portal'|t('bynder-assets') }}</th>
+                <th>{{ 'Filters'|t('bynder-assets') }}</th>
+                <th>{{ 'Assets'|t('app') }}</th>
+                <th>{{ 'Last sync'|t('bynder-assets') }}</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in volumes %}
+                <tr>
+                    <td>
+                        {% set status = row.status %}
+                        {% if status is null %}
+                            {% set statusClass = 'disabled' %}
+                            {% set statusLabel = 'Not checked yet'|t('bynder-assets') %}
+                        {% elseif status.ok %}
+                            {% set statusClass = 'green' %}
+                            {% set statusLabel = 'Connected'|t('bynder-assets') ~ ' · ' ~ status.time|timestamp('short') %}
+                        {% else %}
+                            {% set statusClass = 'red' %}
+                            {% set statusLabel = 'Can’t reach Bynder'|t('bynder-assets') ~ ': ' ~ status.message %}
+                        {% endif %}
+                        <span class="status {{ statusClass }}" title="{{ statusLabel }}" role="img" aria-label="{{ statusLabel }}"></span>
+                        <a href="{{ cpUrl('assets/' ~ row.volume.handle) }}">{{ row.volume.name|t('site') }}</a>
+                        {% if status and not status.ok %}
+                            <div class="error smalltext">{{ statusLabel }}</div>
+                        {% endif %}
+                    </td>
+                    <td><code>{{ row.portal ?: '—' }}</code></td>
+                    <td class="light">
+                        {% for key, value in row.filters %}
+                            <div><code>{{ key }}</code>: {{ value }}</div>
+                        {% endfor %}
+                    </td>
+                    <td>{{ row.count|number }}</td>
+                    <td>
+                        {% if row.last %}
+                            <div>{{ row.last.time|timestamp('short') }}</div>
+                            <div class="light smalltext">{{ row.last.summary }}</div>
+                            {% for error in row.last.errors %}
+                                <div class="error smalltext">{{ error }}</div>
+                            {% endfor %}
+                        {% else %}
+                            <span class="light">{{ 'Never'|t('app') }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="thin nowrap">
+                        <div class="flex flex-nowrap">
+                            <form method="post" accept-charset="UTF-8">
+                                {{ csrfInput() }}
+                                {{ redirectInput('utilities/bynder-assets') }}
+                                {{ actionInput('bynder-assets/utility/check') }}
+                                {{ hiddenInput('volumeId', row.volume.id) }}
+                                <button type="submit" class="btn">{{ 'Check connection'|t('bynder-assets') }}</button>
+                            </form>
+                            <form method="post" accept-charset="UTF-8">
+                                {{ csrfInput() }}
+                                {{ redirectInput('utilities/bynder-assets') }}
+                                {{ actionInput('bynder-assets/utility/sync') }}
+                                {{ hiddenInput('volumeId', row.volume.id) }}
+                                <button type="submit" class="btn">{{ 'Sync now'|t('bynder-assets') }}</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <p class="light" style="margin-top: 16px;">
+        {{ 'Syncing runs in the queue. Assets that are no longer in Bynder, or no longer match the filters, are removed from Craft; files in Bynder are never touched. To sync on a schedule, run `php craft bynder-assets/sync` from cron.'|t('bynder-assets') }}
+    </p>
+
+    {% if usageEnabled %}
+        <hr>
+        <h2>{{ 'Asset usage'|t('bynder-assets') }}</h2>
+        <p class="light">{{ 'Usage is reported to Bynder whenever a page is saved. To report pages saved before usage reporting was turned on, report them all once.'|t('bynder-assets') }}</p>
+        <form method="post" accept-charset="UTF-8">
+            {{ csrfInput() }}
+            {{ redirectInput('utilities/bynder-assets') }}
+            {{ actionInput('bynder-assets/utility/report-usage') }}
+            <button type="submit" class="btn">{{ 'Report usage for all pages'|t('bynder-assets') }}</button>
+        </form>
+    {% endif %}
+
+    <hr>
+    <h2>{{ 'Webhook'|t('bynder-assets') }}</h2>
+    {{ forms.copytextField({
+        label: 'Webhook URL'|t('bynder-assets'),
+        instructions: 'Paste this into Bynder: Settings → Portal Settings → Webhooks → Configure New, protocol HTTPS. Pick the asset events: create, updated, meta_updated, archived, deleted.'|t('bynder-assets'),
+        id: 'bynder-webhook-url',
+        value: webhookUrl,
+    }) }}
+
+    <h3>{{ 'Recent webhook requests'|t('bynder-assets') }}</h3>
+    {% if webhookLog is empty %}
+        <p class="light">{{ 'Nothing has arrived yet.'|t('bynder-assets') }}</p>
+    {% else %}
+        <table class="data fullwidth">
+            <thead>
+                <tr>
+                    <th>{{ 'Time'|t('app') }}</th>
+                    <th>{{ 'Type'|t('app') }}</th>
+                    <th>{{ 'Signature'|t('bynder-assets') }}</th>
+                    <th>{{ 'Result'|t('bynder-assets') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for entry in webhookLog %}
+                    <tr>
+                        <td class="nowrap">{{ entry.time|timestamp('short') }}</td>
+                        <td>
+                            {{ entry.type ?? '—' }}
+                            {% if entry.topic ?? null %}<div class="light smalltext"><code>{{ entry.topic }}</code></div>{% endif %}
+                        </td>
+                        <td>
+                            {% if entry.verified ?? false %}
+                                <span class="status green"></span>{{ 'Valid'|t('bynder-assets') }}
+                            {% else %}
+                                <span class="status red"></span>{{ 'Rejected'|t('bynder-assets') }}
+                            {% endif %}
+                        </td>
+                        <td>
+                            {{ entry.result ?? '' }}
+                            <details>
+                                <summary class="smalltext">{{ 'Raw request'|t('bynder-assets') }}</summary>
+                                <pre class="code smalltext" style="max-height: 400px; overflow: auto; white-space: pre-wrap;"><code>{{ {ip: entry.ip ?? null, headers: entry.headers ?? {}}|json_encode(constant('JSON_PRETTY_PRINT') b-or constant('JSON_UNESCAPED_SLASHES')) }}
+
+{{ (entry.body starts with '{' ? entry.body|json_decode : entry.body)|json_encode(constant('JSON_PRETTY_PRINT') b-or constant('JSON_UNESCAPED_SLASHES') b-or constant('JSON_UNESCAPED_UNICODE')) }}</code></pre>
+                            </details>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <form method="post" accept-charset="UTF-8" style="margin-top: 12px;">
+            {{ csrfInput() }}
+            {{ redirectInput('utilities/bynder-assets') }}
+            {{ actionInput('bynder-assets/utility/clear-webhook-log') }}
+            <button type="submit" class="btn">{{ 'Clear log'|t('bynder-assets') }}</button>
+        </form>
+    {% endif %}
+
+    {% if check %}
+        <hr>
+        <h2>{{ 'Connection check: {volume}'|t('bynder-assets', { volume: check.volume }) }}</h2>
+        <p>{{ 'Connected as {user}.'|t('bynder-assets', { user: check.user }) }}</p>
+        {% if check.sample %}
+            <p class="light">{{ 'The first matching asset, as Bynder returns it:'|t('bynder-assets') }}</p>
+            <pre class="code" style="max-height: 400px; overflow: auto;"><code>{{ check.sample|json_encode(constant('JSON_PRETTY_PRINT') b-or constant('JSON_UNESCAPED_SLASHES') b-or constant('JSON_UNESCAPED_UNICODE')) }}</code></pre>
+        {% else %}
+            <p class="warning with-icon">{{ 'No assets match this volume’s filters.'|t('bynder-assets') }}</p>
+        {% endif %}
+    {% endif %}
+{% endif %}

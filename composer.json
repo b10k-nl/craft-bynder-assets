@@ -1,0 +1,78 @@
+{
+    "name": "b10k/craft-bynder-assets",
+    "description": "Pick Bynder files right in Craft entries and render them through Bynder’s CDN with responsive, on-the-fly transformations.",
+    "type": "craft-plugin",
+    "version": "1.0.0-beta.1",
+    "homepage": "https://b10k.nl/plugins/bynder-assets/",
+    "keywords": [
+        "craft",
+        "cms",
+        "craftcms",
+        "craft-plugin",
+        "bynder",
+        "dam",
+        "digital asset management",
+        "assets",
+        "images",
+        "responsive images",
+        "universal compact view",
+        "dynamic asset transformations"
+    ],
+    "license": "proprietary",
+    "authors": [
+        {
+            "name": "b10k",
+            "homepage": "https://b10k.nl"
+        }
+    ],
+    "support": {
+        "docs": "https://github.com/b10k-nl/craft-bynder-assets/blob/main/README.md",
+        "issues": "https://github.com/b10k-nl/craft-bynder-assets/issues",
+        "source": "https://github.com/b10k-nl/craft-bynder-assets"
+    },
+    "require": {
+        "php": ">=8.2",
+        "b10k/craft-dam": "^1.0",
+        "craftcms/cms": "^5.0.0"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^2.0",
+        "phpunit/phpunit": "^10.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "b10k\\bynderassets\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "b10k\\bynderassets\\tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "handle": "bynder-assets",
+        "name": "Bynder Assets",
+        "developer": "b10k",
+        "developerUrl": "https://b10k.nl",
+        "documentationUrl": "https://github.com/b10k-nl/craft-bynder-assets/blob/main/README.md",
+        "changelogUrl": "https://github.com/b10k-nl/craft-bynder-assets/blob/main/CHANGELOG.md",
+        "class": "b10k\\bynderassets\\Plugin"
+    },
+    "scripts": {
+        "test": "phpunit",
+        "analyse": "phpstan analyse",
+        "check": [
+            "@test",
+            "@analyse"
+        ]
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "craftcms/plugin-installer": true,
+            "yiisoft/yii2-composer": true
+        }
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}
