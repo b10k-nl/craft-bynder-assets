@@ -16,6 +16,7 @@ final class BynderMedia
      * @param string[] $tags
      * @param array<string,string> $thumbnails mini, thul, webimage, …
      * @param array<string,string> $properties Metaproperty values by metaproperty name, e.g. `AltText`.
+     * @param string[] $videoPreviewUrls Bynder's web-playable renditions of a video (MP4).
      */
     public function __construct(
         public readonly string $id,
@@ -35,6 +36,7 @@ final class BynderMedia
         public readonly ?string $transformBaseUrl,
         public readonly ?string $original,
         public readonly array $properties = [],
+        public readonly array $videoPreviewUrls = [],
     ) {
     }
 
@@ -100,6 +102,10 @@ final class BynderMedia
             transformBaseUrl: $transformBaseUrl,
             original: self::string($item['original'] ?? null),
             properties: $properties,
+            videoPreviewUrls: array_values(array_filter(
+                (array)($item['videoPreviewURLs'] ?? []),
+                fn($url) => is_string($url) && str_starts_with($url, 'https://'),
+            )),
         );
     }
 
@@ -143,12 +149,27 @@ final class BynderMedia
     }
 
     /**
-     * The plain URL of the file: the original when public, else the web image.
+     * The plain URL of the file.
+     *
+     * - Images: the DAT base URL, so transforms work.
+     * - Videos: Bynder's MP4 preview, which every browser plays — the
+     *   original may be a .mov, and is only reachable when public.
+     * - Anything else: the original when public, else the web image.
      */
     public function url(): ?string
     {
         if ($this->type === 'image' && $this->transformBaseUrl !== null) {
             return $this->transformBaseUrl;
+        }
+
+        if ($this->type === 'video' && $this->videoPreviewUrls !== []) {
+            foreach ($this->videoPreviewUrls as $url) {
+                if (preg_match('/\.mp4(\?|$)/i', $url)) {
+                    return $url;
+                }
+            }
+
+            return $this->videoPreviewUrls[0];
         }
 
         return $this->original ?? $this->thumbnails['webimage'] ?? null;

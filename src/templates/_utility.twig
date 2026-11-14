@@ -146,6 +146,16 @@
                         </td>
                         <td>
                             {{ entry.result ?? '' }}
+                            {% if entry.trust ?? null %}<div class="light smalltext">{{ entry.trust }}</div>{% endif %}
+                            {% if (entry.needsTrust ?? false) and currentUser.admin %}
+                                <form method="post" accept-charset="UTF-8" style="margin: 6px 0;">
+                                    {{ csrfInput() }}
+                                    {{ redirectInput('utilities/bynder-assets') }}
+                                    {{ actionInput('bynder-assets/utility/trust-webhook') }}
+                                    {{ hiddenInput('entryId', entry.id) }}
+                                    <button type="submit" class="btn small">{{ entry.type == 'SubscriptionConfirmation' ? 'Confirm and trust'|t('bynder-assets') : 'Trust this sender'|t('bynder-assets') }}</button>
+                                </form>
+                            {% endif %}
                             <details>
                                 <summary class="smalltext">{{ 'Raw request'|t('bynder-assets') }}</summary>
                                 <pre class="code smalltext" style="max-height: 400px; overflow: auto; white-space: pre-wrap;"><code>{{ {ip: entry.ip ?? null, headers: entry.headers ?? {}}|json_encode(constant('JSON_PRETTY_PRINT') b-or constant('JSON_UNESCAPED_SLASHES')) }}
@@ -165,10 +175,48 @@
         </form>
     {% endif %}
 
+    {% if trustedTopics is not empty %}
+        <h3>{{ 'Trusted senders'|t('bynder-assets') }}</h3>
+        <table class="data fullwidth">
+            <thead>
+                <tr>
+                    <th>{{ 'SNS topic'|t('bynder-assets') }}</th>
+                    <th>{{ 'Trusted'|t('bynder-assets') }}</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for topic in trustedTopics %}
+                    <tr>
+                        <td><code class="smalltext">{{ topic.topicArn }}</code></td>
+                        <td class="nowrap">{{ topic.trustedBy == 'auto' ? 'Automatically'|t('bynder-assets') : 'By an admin'|t('bynder-assets') }}</td>
+                        <td class="thin">
+                            {% if currentUser.admin %}
+                                <form method="post" accept-charset="UTF-8">
+                                    {{ csrfInput() }}
+                                    {{ redirectInput('utilities/bynder-assets') }}
+                                    {{ actionInput('bynder-assets/utility/forget-topic') }}
+                                    {{ hiddenInput('topicArn', topic.topicArn) }}
+                                    <button type="submit" class="btn small">{{ 'Remove'|t('app') }}</button>
+                                </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+
     {% if check %}
         <hr>
         <h2>{{ 'Connection check: {volume}'|t('bynder-assets', { volume: check.volume }) }}</h2>
         <p>{{ 'Connected as {user}.'|t('bynder-assets', { user: check.user }) }}</p>
+        {% if check.account ?? null %}
+            <details>
+                <summary class="light">{{ 'The account, as Bynder returns it'|t('bynder-assets') }}</summary>
+                <pre class="code" style="max-height: 300px; overflow: auto;"><code>{{ check.account|json_encode(constant('JSON_PRETTY_PRINT') b-or constant('JSON_UNESCAPED_SLASHES') b-or constant('JSON_UNESCAPED_UNICODE')) }}</code></pre>
+            </details>
+        {% endif %}
         {% if check.sample %}
             <p class="light">{{ 'The first matching asset, as Bynder returns it:'|t('bynder-assets') }}</p>
             <pre class="code" style="max-height: 400px; overflow: auto;"><code>{{ check.sample|json_encode(constant('JSON_PRETTY_PRINT') b-or constant('JSON_UNESCAPED_SLASHES') b-or constant('JSON_UNESCAPED_UNICODE')) }}</code></pre>

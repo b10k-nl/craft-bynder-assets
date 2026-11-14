@@ -56,6 +56,7 @@ class BynderUtility extends Utility
             'usageEnabled' => $plugin->getUsage()->isEnabled(),
             'webhookUrl' => $plugin->getWebhooks()->url(),
             'webhooks' => $plugin->getWebhooks(),
+            'trustedTopics' => $plugin->getWebhooks()->trustedTopics(),
             'webhookLog' => $plugin->getWebhooks()->recent(),
             'check' => $session->getFlash('bynderAssetsCheck', null, true),
         ]);

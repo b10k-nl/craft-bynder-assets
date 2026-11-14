@@ -118,4 +118,28 @@ final class BynderMediaTest extends TestCase
         self::assertNull($media?->property('Missing'));
         self::assertNull($media?->property(''));
     }
+
+    public function testVideoPlaysFromPreview(): void
+    {
+        $media = BynderMedia::fromApi($this->item([
+            'type' => 'video',
+            'extension' => ['mov'],
+            'original' => null,
+            'transformBaseUrl' => null,
+            'videoPreviewURLs' => [
+                'https://b10k-sandbox.bynder.com/m/abc/original/clip.webm',
+                'https://b10k-sandbox.bynder.com/m/abc/original/clip.mp4',
+                'javascript:alert(1)',
+            ],
+        ]));
+
+        $this->assertSame('https://b10k-sandbox.bynder.com/m/abc/original/clip.mp4', $media?->url());
+    }
+
+    public function testVideoWithoutPreviewFallsBack(): void
+    {
+        $media = BynderMedia::fromApi($this->item(['type' => 'video', 'original' => 'https://cdn/clip.mp4', 'transformBaseUrl' => null]));
+
+        $this->assertSame('https://cdn/clip.mp4', $media?->url());
+    }
 }

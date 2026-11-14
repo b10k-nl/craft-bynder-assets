@@ -2,6 +2,7 @@
 
 namespace b10k\bynderassets\controllers;
 
+use b10k\bynderassets\api\SnsMessage;
 use b10k\bynderassets\jobs\SyncJob;
 use b10k\bynderassets\Plugin;
 use b10k\bynderassets\utilities\BynderUtility;
@@ -98,6 +99,43 @@ class UtilityController extends Controller
         $count = $usage->queueAll();
 
         return $this->asSuccess(Craft::t('bynder-assets', 'Usage report queued for {count, plural, one{# page} other{# pages}}.', ['count' => $count]));
+    }
+
+    /**
+     * Trusts the topic of a logged webhook — and, for a subscription, confirms it.
+     */
+    public function actionTrustWebhook(): ?Response
+    {
+        $this->requireAdmin(false);
+
+        $webhooks = Plugin::getInstance()->getWebhooks();
+        $id = (string)$this->request->getRequiredBodyParam('entryId');
+        $entry = $webhooks->entry($id);
+        if (!$entry) {
+            return $this->asFailure(Craft::t('bynder-assets', 'That request is no longer in the log.'));
+        }
+
+        try {
+            // Verified again: the log lives in the cache, and the cache isn't proof of anything.
+            $message = SnsMessage::fromJson((string)$entry['body']);
+            $message->verify(fn(string $url) => WebhookController::certificate($url));
+            $webhooks->trustTopic((string)$message->topicArn(), 'user:' . Craft::$app->getUser()->getId());
+            $result = WebhookController::handle($message);
+        } catch (\Throwable $e) {
+            return $this->asFailure($e->getMessage());
+        }
+
+        $webhooks->updateEntry($id, ['needsTrust' => false, 'result' => $result . ' (trusted by you)']);
+
+        return $this->asSuccess(Craft::t('bynder-assets', 'Webhooks from this topic are trusted now.'));
+    }
+
+    public function actionForgetTopic(): ?Response
+    {
+        $this->requireAdmin(false);
+        Plugin::getInstance()->getWebhooks()->forgetTopic((string)$this->request->getRequiredBodyParam('topicArn'));
+
+        return $this->asSuccess(Craft::t('bynder-assets', 'Topic removed. Its webhooks are checked again from now on.'));
     }
 
     public function actionClearWebhookLog(): ?Response

@@ -2,6 +2,7 @@
 
 namespace b10k\bynderassets\services;
 
+use b10k\bynderassets\api\BynderApi;
 use b10k\bynderassets\api\BynderMedia;
 use b10k\bynderassets\fs\BynderFs;
 use b10k\bynderassets\Plugin;
@@ -87,6 +88,12 @@ class Sync extends Component
         }
 
         try {
+            Plugin::getInstance()->getWebhooks()->rememberAccountId($fs, BynderApi::accountIdOf($api->account()));
+        } catch (Throwable) {
+            // Only used to recognise this portal's webhooks.
+        }
+
+        try {
             $result->collections = Plugin::getInstance()->getCollections()->syncVolume($volume, $fs, $log);
         } catch (Throwable $e) {
             $result->errors[] = "Collections: {$e->getMessage()}";
@@ -152,7 +159,7 @@ class Sync extends Component
      * Tests a volume's connection: who the token belongs to, how the
      * filters read, and the first matching asset as Bynder returns it.
      *
-     * @return array{user:string, query:array<string,string>, sample:array<string,mixed>|null}
+     * @return array{account:array<mixed>, user:string, query:array<string,string>, sample:array<string,mixed>|null}
      */
     public function check(Volume $volume): array
     {
@@ -172,9 +179,18 @@ class Sync extends Component
             $who = $fs->authMethod === BynderFs::AUTH_OAUTH ? 'OAuth app' : 'permanent token';
         }
 
+        // Webhook topics carry the account ID; remember it to tell this portal's webhooks from others'.
+        try {
+            $account = $api->account();
+            Plugin::getInstance()->getWebhooks()->rememberAccountId($fs, BynderApi::accountIdOf($account));
+        } catch (\Throwable $e) {
+            $account = ['error' => $e->getMessage()];
+        }
+
         $this->rememberStatus($volume, true);
 
         return [
+            'account' => $account,
             'user' => $who,
             'query' => $query,
             'sample' => $api->rawFirstMedia($query),

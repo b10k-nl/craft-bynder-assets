@@ -91,6 +91,34 @@ class BynderApi
     }
 
     /**
+     * The portal's account, as Bynder returns it.
+     *
+     * @see https://api.bynder.com/reference/get_api-v4-account
+     * @return array<mixed>
+     */
+    public function account(): array
+    {
+        return $this->get('api/v4/account/');
+    }
+
+    /**
+     * The account's ID, wherever this API version puts it.
+     *
+     * @param array<mixed> $account
+     */
+    public static function accountIdOf(array $account): ?string
+    {
+        foreach (['id', 'accountId', 'account_id'] as $key) {
+            $id = $account[$key] ?? null;
+            if (is_string($id) && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $id)) {
+                return strtolower($id);
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * One page of assets.
      *
      * @param array<string,scalar> $query Bynder filters: type, collectionId, tags, propertyOptionId, …

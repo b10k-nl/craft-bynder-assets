@@ -126,6 +126,7 @@ class Records extends Component
                 'copyright' => $media->copyright,
                 'thumbnails' => $media->thumbnails,
                 'original' => $media->original,
+                'videoPreviewUrls' => $media->videoPreviewUrls,
                 'alt' => $fs->bynderAlt($media),
             ]),
             'dateSynced' => Db::prepareDateForDb(new \DateTime()),

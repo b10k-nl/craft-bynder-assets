@@ -5,6 +5,7 @@ namespace b10k\bynderassets\migrations;
 use b10k\bynderassets\services\Collections;
 use b10k\bynderassets\services\Records;
 use b10k\bynderassets\services\Usage;
+use b10k\bynderassets\services\Webhooks;
 use craft\db\Migration;
 use craft\db\Table;
 
@@ -15,12 +16,14 @@ class Install extends Migration
         self::createAssetsTable($this);
         self::createUsageTable($this);
         self::createCollectionTables($this);
+        self::createWebhookTopicsTable($this);
 
         return true;
     }
 
     public function safeDown(): bool
     {
+        $this->dropTableIfExists(Webhooks::TOPICS_TABLE);
         $this->dropTableIfExists(Collections::ASSETS_TABLE);
         $this->dropTableIfExists(Collections::TABLE);
         $this->dropTableIfExists(Usage::TABLE);
@@ -122,5 +125,22 @@ class Install extends Migration
             $m->addForeignKey(null, Collections::ASSETS_TABLE, ['assetId'], Table::ASSETS, ['id'], 'CASCADE');
             $m->addForeignKey(null, Collections::ASSETS_TABLE, ['volumeId'], Table::VOLUMES, ['id'], 'CASCADE');
         }
+    }
+
+    public static function createWebhookTopicsTable(Migration $m): void
+    {
+        if ($m->db->tableExists(Webhooks::TOPICS_TABLE)) {
+            return;
+        }
+
+        $m->createTable(Webhooks::TOPICS_TABLE, [
+            'id' => $m->primaryKey(),
+            'topicArn' => $m->string(512)->notNull(),
+            'trustedBy' => $m->string(64)->notNull(),
+            'dateCreated' => $m->dateTime()->notNull(),
+            'dateUpdated' => $m->dateTime()->notNull(),
+            'uid' => $m->uid(),
+        ]);
+        $m->createIndex(null, Webhooks::TOPICS_TABLE, ['topicArn'], true);
     }
 }

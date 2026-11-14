@@ -61,6 +61,23 @@ final class SnsMessage
     }
 
     /**
+     * The AWS account that owns the topic: `arn:aws:sns:region:ACCOUNT:topic`.
+     */
+    public function awsAccount(): ?string
+    {
+        $parts = explode(':', (string)$this->topicArn());
+
+        return count($parts) >= 6 && preg_match('/^\d{12}$/', $parts[4]) ? $parts[4] : null;
+    }
+
+    public function topicName(): ?string
+    {
+        $parts = explode(':', (string)$this->topicArn());
+
+        return count($parts) >= 6 ? $parts[5] : null;
+    }
+
+    /**
      * What AWS signed: “key\nvalue\n” for each signed field that is present.
      */
     public function stringToSign(): string
