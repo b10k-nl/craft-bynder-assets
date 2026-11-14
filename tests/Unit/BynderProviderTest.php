@@ -162,9 +162,17 @@ final class BynderProviderTest extends TestCase
 
     public function testNeverAsksForMoreThanTheOriginal(): void
     {
+        // A square was asked for: still a square, as large as the 4000×2000 original allows.
         $url = $this->asset()->transform(['width' => 9000, 'height' => 9000]);
+        $this->assertStringContainsString('width:2000,height:2000', $url);
 
-        $this->assertStringContainsString('width:4000,height:2000', $url);
+        // Seen in srcset: 1600×800 from a 1376×768 original keeps 2:1.
+        $asset = $this->provider->normalize($this->payload(['width' => 1376, 'height' => 768]));
+        $this->assertNotNull($asset);
+        $this->assertStringContainsString('width:1376,height:688', $asset->transform(['width' => 1600, 'height' => 800, 'mode' => 'crop']));
+
+        // One side: capped, the other follows the original's shape.
+        $this->assertStringContainsString('width:4000,height:2000', $this->asset()->transform(['width' => 9000]));
     }
 
     public function testFormatOnly(): void

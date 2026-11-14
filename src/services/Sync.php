@@ -110,9 +110,12 @@ class Sync extends Component
      * Brings one Bynder asset up to date: created, updated, or removed when
      * Bynder no longer has it or it no longer matches the volume's filters.
      *
-     * @return string What happened: created, updated, unchanged, removed or nothing.
+     * @param int|null $modifiedAt When Bynder says the asset changed. If the
+     * API still serves an older version (it lags a few seconds behind
+     * webhooks), nothing is done and `stale` is returned, to try again later.
+     * @return string What happened: created, updated, unchanged, removed, nothing or stale.
      */
-    public function syncOne(Volume $volume, string $bynderId): string
+    public function syncOne(Volume $volume, string $bynderId, ?int $modifiedAt = null): string
     {
         $fs = $volume->getFs();
         if (!$fs instanceof BynderFs) {
@@ -132,8 +135,16 @@ class Sync extends Component
             }
         }
 
+        if ($media !== null && $modifiedAt !== null && $media->dateModified !== null && $media->dateModified < $modifiedAt) {
+            return 'stale';
+        }
+
         if ($media === null) {
             $row = Plugin::getInstance()->getRecords()->findByBynderId((int)$volume->id, $bynderId);
+            if (!$row && $modifiedAt !== null) {
+                // A new asset the list doesn't show yet — or one this volume filters out.
+                return 'stale';
+            }
             $asset = $row ? Asset::find()->id((int)$row['assetId'])->status(null)->one() : null;
             if (!$asset) {
                 return 'nothing';

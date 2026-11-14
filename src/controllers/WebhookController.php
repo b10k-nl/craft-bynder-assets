@@ -97,7 +97,10 @@ class WebhookController extends Controller
             case SnsMessage::TYPE_NOTIFICATION:
                 $ids = $message->mediaIds();
                 foreach ($ids as $bynderId) {
-                    Queue::push(new WebhookJob(['bynderId' => $bynderId]), null, self::DELAY);
+                    Queue::push(new WebhookJob([
+                        'bynderId' => $bynderId,
+                        'modifiedAt' => $message->modifiedAt(),
+                    ]), null, self::DELAY);
                 }
                 return $ids !== [] ? 'Queued: ' . implode(', ', $ids) : 'No asset ID found';
         }

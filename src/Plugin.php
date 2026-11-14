@@ -48,7 +48,7 @@ use yii\base\Event;
  */
 class Plugin extends BasePlugin
 {
-    public string $schemaVersion = '1.4.0';
+    public string $schemaVersion = '1.5.0';
     public bool $hasCpSettings = true;
 
     private ?BynderProvider $provider = null;
@@ -100,6 +100,7 @@ class Plugin extends BasePlugin
                     'Sync with Bynder',
                     'Sync queued.',
                     'Couldn’t sync with Bynder.',
+                    'The sync is taking long. Check the queue.',
                 ]);
             });
         }

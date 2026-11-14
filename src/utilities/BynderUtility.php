@@ -59,6 +59,7 @@ class BynderUtility extends Utility
             'trustedTopics' => $plugin->getWebhooks()->trustedTopics(),
             'webhookLog' => $plugin->getWebhooks()->recent(),
             'check' => $session->getFlash('bynderAssetsCheck', null, true),
+            'inspect' => $session->getFlash('bynderAssetsInspect', null, true),
         ]);
     }
 }

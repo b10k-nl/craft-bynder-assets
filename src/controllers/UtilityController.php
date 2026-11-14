@@ -48,6 +48,43 @@ class UtilityController extends Controller
         return $this->asSuccess(Craft::t('bynder-assets', 'Connected to Bynder as {user}.', ['user' => $check['user']]));
     }
 
+    /**
+     * Shows one asset as Bynder returns it, both ways the plugin reads it.
+     */
+    public function actionInspect(): ?Response
+    {
+        $volume = $this->volume();
+        $id = trim((string)$this->request->getRequiredBodyParam('bynderId'));
+        // A Craft asset ID works too.
+        if (ctype_digit($id)) {
+            $row = Plugin::getInstance()->getRecords()->findByAssetId((int)$id);
+            if (!$row) {
+                return $this->asFailure(Craft::t('bynder-assets', 'Asset {id} isn’t a Bynder asset.', ['id' => $id]));
+            }
+            $volume = Craft::$app->getVolumes()->getVolumeById((int)$row['volumeId']) ?? $volume;
+            $id = (string)$row['bynderId'];
+        }
+        /** @var \b10k\bynderassets\fs\BynderFs $fs */
+        $fs = $volume->getFs();
+        $api = $fs->getApi();
+
+        $result = ['volume' => $volume->name, 'bynderId' => $id];
+        foreach ([
+            'media' => fn() => $api->rawMedia($id),
+            'list' => fn() => $api->rawList([...$fs->getMediaQuery(), 'ids' => $id, 'limit' => 5]),
+        ] as $key => $call) {
+            try {
+                $result[$key] = $call();
+            } catch (\Throwable $e) {
+                $result[$key] = ['error' => $e->getMessage()];
+            }
+        }
+
+        Craft::$app->getSession()->setFlash('bynderAssetsInspect', $result);
+
+        return $this->redirectToPostedUrl();
+    }
+
     public function actionSync(): ?Response
     {
         $volume = $this->volume();

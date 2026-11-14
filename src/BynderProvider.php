@@ -159,8 +159,21 @@ final class BynderProvider implements ProviderInterface
     private function operation(Asset $asset, Transform $transform): ?string
     {
         // DAT requires sizes smaller than the derivative; never ask for more than the original.
-        $width = $this->cap($transform->width, $asset->width);
-        $height = $this->cap($transform->height, $asset->height);
+        $width = $transform->width;
+        $height = $transform->height;
+        if ($width !== null && $height !== null) {
+            // Both sides: shrink them together, so the crop keeps the asked-for shape.
+            $factor = min(
+                1,
+                $asset->width ? $asset->width / $width : 1,
+                $asset->height ? $asset->height / $height : 1,
+            );
+            $width = max(1, (int)floor($width * $factor));
+            $height = max(1, (int)floor($height * $factor));
+        } else {
+            $width = $this->cap($width, $asset->width);
+            $height = $this->cap($height, $asset->height);
+        }
 
         if ($width === null && $height === null) {
             return null;

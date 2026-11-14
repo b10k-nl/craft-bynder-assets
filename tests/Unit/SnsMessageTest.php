@@ -132,4 +132,15 @@ final class SnsMessageTest extends TestCase
 
         $this->assertSame([], $message->mediaIds());
     }
+
+    public function testModifiedAt(): void
+    {
+        $message = SnsMessage::fromJson(json_encode($this->notification([
+            'media_id' => 'A1',
+            'media' => ['id' => 'A1', 'dateModified' => '2026-11-14T10:41:14Z'],
+        ])));
+
+        $this->assertSame(strtotime('2026-11-14T10:41:14Z'), $message->modifiedAt());
+        $this->assertNull(SnsMessage::fromJson(json_encode($this->notification(['media_id' => 'A1'])))->modifiedAt());
+    }
 }

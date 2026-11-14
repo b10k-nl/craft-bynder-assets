@@ -1,5 +1,6 @@
 {% import '_includes/forms' as forms %}
 
+<div id="bynder-utility">
 {% if volumes is empty %}
     <p>{{ 'No volumes use a Bynder filesystem yet.'|t('bynder-assets') }}</p>
     <p class="light">
@@ -224,4 +225,26 @@
             <p class="warning with-icon">{{ 'No assets match this volume’s filters.'|t('bynder-assets') }}</p>
         {% endif %}
     {% endif %}
+
+    <hr>
+    <h2>{{ 'Inspect an asset'|t('bynder-assets') }}</h2>
+    <p class="light">{{ 'Shows one asset exactly as Bynder returns it, from the asset endpoint and from the list the sync reads.'|t('bynder-assets') }}</p>
+    <form method="post" accept-charset="UTF-8" class="flex">
+        {{ csrfInput() }}
+        {{ redirectInput('utilities/bynder-assets') }}
+        {{ actionInput('bynder-assets/utility/inspect') }}
+        {{ forms.select({ name: 'volumeId', options: volumes|map(r => { label: r.volume.name, value: r.volume.id }) }) }}
+        {{ forms.text({ name: 'bynderId', placeholder: 'Bynder ID or Craft asset ID'|t('bynder-assets'), class: 'code' }) }}
+        <button type="submit" class="btn">{{ 'Inspect'|t('bynder-assets') }}</button>
+    </form>
+    {% if inspect %}
+        {% set jsonFlags = constant('JSON_PRETTY_PRINT') b-or constant('JSON_UNESCAPED_SLASHES') b-or constant('JSON_UNESCAPED_UNICODE') %}
+        <h3>{{ inspect.bynderId }} · {{ inspect.volume }}</h3>
+        <p class="light">{{ 'From /api/v4/media/{id}/'|t('bynder-assets') }}</p>
+        <pre class="code" style="max-height: 400px; overflow: auto;"><code>{{ inspect.media|json_encode(jsonFlags) }}</code></pre>
+        <p class="light">{{ 'From /api/v4/media/?ids=… with the volume’s filters (what sync and webhooks read)'|t('bynder-assets') }}</p>
+        <pre class="code" style="max-height: 400px; overflow: auto;"><code>{{ inspect.list|json_encode(jsonFlags) }}</code></pre>
+    {% endif %}
 {% endif %}
+
+</div>

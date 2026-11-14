@@ -228,6 +228,27 @@ class BynderApi
     }
 
     /**
+     * One asset as `/api/v4/media/{id}/` returns it, for diagnostics.
+     *
+     * @return array<mixed>
+     */
+    public function rawMedia(string $id): array
+    {
+        return $this->get('api/v4/media/' . rawurlencode($id) . '/');
+    }
+
+    /**
+     * What the list endpoint returns for `ids` (what sync and webhooks use), for diagnostics.
+     *
+     * @param array<string,scalar> $query
+     * @return array<mixed>
+     */
+    public function rawList(array $query): array
+    {
+        return $this->get('api/v4/media/', $query);
+    }
+
+    /**
      * The raw first item, for diagnostics.
      *
      * @param array<string,scalar> $query

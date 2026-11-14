@@ -151,6 +151,19 @@ final class SnsMessage
         )));
     }
 
+    /**
+     * When Bynder says the asset was modified, from the copy of the asset
+     * it sends along — so a job can tell when the API has caught up.
+     */
+    public function modifiedAt(): ?int
+    {
+        $message = json_decode((string)($this->data['Message'] ?? ''), true);
+        $date = is_array($message) && is_array($message['media'] ?? null) ? ($message['media']['dateModified'] ?? null) : null;
+        $time = is_string($date) ? strtotime($date) : false;
+
+        return $time !== false ? $time : null;
+    }
+
     public static function isAwsUrl(string $url): bool
     {
         $parts = parse_url($url);

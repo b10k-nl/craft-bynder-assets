@@ -1,9 +1,13 @@
 /**
- * Bynder volumes in the Assets index: no “Upload files” (files are managed
- * in Bynder) and, in its place, “Sync with Bynder”.
+ * Bynder in the control panel:
+ *
+ * - Assets index: on Bynder volumes, “Sync with Bynder” instead of “Upload
+ *   files” (files are managed in Bynder).
+ * - Utilities → Bynder: “Sync now” waits for the sync and updates the page
+ *   in place.
  */
 (function () {
-  if (!window.Craft || !Craft.AssetIndex || !window.Garnish) {
+  if (!window.Craft || !window.Garnish) {
     return;
   }
 
@@ -13,86 +17,141 @@
   const config = window.BynderAssetsCp || {};
   const t = (message, params) => Craft.t('bynder-assets', message, params);
 
-  function volumeUid(index) {
-    const key = (index.$source && index.$source.data('key')) || '';
-    const match = key.match(/^volume:([a-z0-9-]+)/) || key.match(/^bynder:([a-z0-9-]+):/);
-    return match ? match[1] : null;
+  /**
+   * Queues a sync and waits for it to finish.
+   *
+   * @param {Object} volume `{ volumeId }` or `{ volumeUid }`
+   * @returns {Promise<{ok: boolean, message: string}>}
+   */
+  async function syncAndWait(volume) {
+    const { data } = await Craft.sendActionRequest('POST', 'bynder-assets/utility/sync', { data: volume });
+    Craft.cp.displayNotice(data.message || t('Sync queued.'));
+    if (Craft.cp.runQueue) {
+      Craft.cp.runQueue();
+    }
+
+    const queuedAt = data.queuedAt || Math.floor(Date.now() / 1000);
+    const started = Date.now();
+    while (Date.now() - started < POLL_LIMIT_MS) {
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+      const { data: status } = await Craft.sendActionRequest('POST', 'bynder-assets/utility/sync-status', { data: volume });
+      if (status.failedAt && status.failedAt >= queuedAt) {
+        return { ok: false, message: status.failure || t('Couldn’t sync with Bynder.') };
+      }
+      if (status.time && status.time >= queuedAt) {
+        return { ok: !(status.errors && status.errors.length), message: status.summary };
+      }
+    }
+
+    return { ok: false, message: t('The sync is taking long. Check the queue.') };
   }
 
-  async function sync(index, uid, $button) {
+  function report(result) {
+    if (result.ok) {
+      Craft.cp.displaySuccess(result.message);
+    } else {
+      Craft.cp.displayError(result.message);
+    }
+  }
+
+  function errorMessage(e) {
+    return (e && e.response && e.response.data && e.response.data.message) || t('Couldn’t sync with Bynder.');
+  }
+
+  // Assets index
+  // ---------------------------------------------------------------------------
+
+  if (Craft.AssetIndex) {
+    const volumeUid = (index) => {
+      const key = (index.$source && index.$source.data('key')) || '';
+      const match = key.match(/^volume:([a-z0-9-]+)/) || key.match(/^bynder:([a-z0-9-]+):/);
+      return match ? match[1] : null;
+    };
+
+    const apply = (index) => {
+      if (index.$bynderSync) {
+        index.$bynderSync.remove();
+        index.$bynderSync = null;
+      }
+      if (!index.$source || index.$source.data('fs-type') !== FS_TYPE) {
+        return;
+      }
+
+      if (index.$uploadButton) {
+        index.$uploadButton.addClass('hidden');
+      }
+
+      const uid = volumeUid(index);
+      if (!config.canSync || index.settings.context !== 'index' || !uid || !index.$uploadButton) {
+        return;
+      }
+
+      const $button = $('<button/>', {
+        type: 'button',
+        class: 'btn',
+        'data-icon': 'arrows-rotate',
+        text: t('Sync with Bynder'),
+      });
+      $button.on('click', async () => {
+        $button.addClass('loading').prop('disabled', true);
+        try {
+          const result = await syncAndWait({ volumeUid: uid });
+          index.updateElements();
+          report(result);
+        } catch (e) {
+          Craft.cp.displayError(errorMessage(e));
+        } finally {
+          $button.removeClass('loading').prop('disabled', false);
+        }
+      });
+      index.$uploadButton.after($button);
+      index.$bynderSync = $button;
+    };
+
+    Garnish.on(Craft.AssetIndex, 'selectSource', (ev) => apply(ev.target));
+
+    // An index that was set up before this script ran.
+    $(() => {
+      if (Craft.elementIndex instanceof Craft.AssetIndex) {
+        apply(Craft.elementIndex);
+      }
+    });
+  }
+
+  // Utilities → Bynder
+  // ---------------------------------------------------------------------------
+
+  /** Reloads the utility's content without leaving the page. */
+  async function refreshUtility() {
+    const $current = $('#bynder-utility');
+    if (!$current.length) {
+      return;
+    }
+    const response = await fetch(window.location.href, { credentials: 'same-origin' });
+    const html = new DOMParser().parseFromString(await response.text(), 'text/html');
+    const fresh = html.getElementById('bynder-utility');
+    if (fresh) {
+      $current.replaceWith(fresh);
+      Craft.initUiElements($(fresh));
+    }
+  }
+
+  $(document).on('submit', '#bynder-utility form', async function (ev) {
+    const action = $(this).find('input[name="action"]').val();
+    if (action !== 'bynder-assets/utility/sync') {
+      return;
+    }
+    ev.preventDefault();
+
+    const $button = $(this).find('button[type="submit"]');
     $button.addClass('loading').prop('disabled', true);
     try {
-      const { data } = await Craft.sendActionRequest('POST', 'bynder-assets/utility/sync', {
-        data: { volumeUid: uid },
-      });
-      Craft.cp.displayNotice(data.message || t('Sync queued.'));
-      if (Craft.cp.runQueue) {
-        Craft.cp.runQueue();
-      }
-
-      const queuedAt = data.queuedAt || Math.floor(Date.now() / 1000);
-      const started = Date.now();
-      while (Date.now() - started < POLL_LIMIT_MS) {
-        await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-        const { data: status } = await Craft.sendActionRequest('POST', 'bynder-assets/utility/sync-status', {
-          data: { volumeUid: uid },
-        });
-        if (status.failedAt && status.failedAt >= queuedAt) {
-          Craft.cp.displayError(status.failure || t('Couldn’t sync with Bynder.'));
-          return;
-        }
-        if (status.time && status.time >= queuedAt) {
-          index.updateElements();
-          if (status.errors && status.errors.length) {
-            Craft.cp.displayError(status.summary);
-          } else {
-            Craft.cp.displaySuccess(status.summary);
-          }
-          return;
-        }
-      }
+      const result = await syncAndWait({ volumeId: $(this).find('input[name="volumeId"]').val() });
+      await refreshUtility();
+      report(result);
     } catch (e) {
-      Craft.cp.displayError((e.response && e.response.data && e.response.data.message) || t('Couldn’t sync with Bynder.'));
-    } finally {
+      Craft.cp.displayError(errorMessage(e));
       $button.removeClass('loading').prop('disabled', false);
-    }
-  }
-
-  function apply(index) {
-    if (index.$bynderSync) {
-      index.$bynderSync.remove();
-      index.$bynderSync = null;
-    }
-    if (!index.$source || index.$source.data('fs-type') !== FS_TYPE) {
-      return;
-    }
-
-    if (index.$uploadButton) {
-      index.$uploadButton.addClass('hidden');
-    }
-
-    const uid = volumeUid(index);
-    if (!config.canSync || index.settings.context !== 'index' || !uid || !index.$uploadButton) {
-      return;
-    }
-
-    const $button = $('<button/>', {
-      type: 'button',
-      class: 'btn',
-      'data-icon': 'arrows-rotate',
-      text: t('Sync with Bynder'),
-    });
-    $button.on('click', () => sync(index, uid, $button));
-    index.$uploadButton.after($button);
-    index.$bynderSync = $button;
-  }
-
-  Garnish.on(Craft.AssetIndex, 'selectSource', (ev) => apply(ev.target));
-
-  // An index that was set up before this script ran.
-  $(() => {
-    if (Craft.elementIndex instanceof Craft.AssetIndex) {
-      apply(Craft.elementIndex);
     }
   });
 })();
