@@ -4,6 +4,7 @@ namespace b10k\bynderassets;
 
 use b10k\bynderassets\fs\BynderFs;
 use b10k\bynderassets\behaviors\AssetQueryBehavior;
+use b10k\bynderassets\services\Changes;
 use b10k\bynderassets\services\Collections;
 use b10k\bynderassets\services\Guard;
 use b10k\bynderassets\services\Records;
@@ -25,11 +26,13 @@ use craft\db\Query;
 use craft\elements\db\AssetQuery;
 use craft\events\DefineBehaviorsEvent;
 use craft\elements\db\ElementQuery;
+use craft\events\PluginEvent;
 use craft\events\PopulateElementsEvent;
 use craft\events\RegisterComponentTypesEvent;
 use craft\services\Assets;
 use craft\services\Elements;
 use craft\services\Fs;
+use craft\services\Plugins;
 use craft\helpers\UrlHelper;
 use craft\services\Utilities;
 use craft\web\View;
@@ -68,6 +71,7 @@ class Plugin extends BasePlugin
                 'usage' => Usage::class,
                 'webhooks' => Webhooks::class,
                 'setup' => Setup::class,
+                'changes' => Changes::class,
             ],
         ];
     }
@@ -75,6 +79,15 @@ class Plugin extends BasePlugin
     public function init(): void
     {
         parent::init();
+
+        // A ready “Bynder” filesystem and volume, reading their connection from `.env`.
+        // Not in afterInstall(): until the install has finished, Craft treats this
+        // plugin as uninstalled and would save the filesystem as a missing one.
+        Event::on(Plugins::class, Plugins::EVENT_AFTER_INSTALL_PLUGIN, function(PluginEvent $event): void {
+            if ($event->plugin === $this) {
+                $this->getSetup()->install();
+            }
+        });
 
         Event::on(Fs::class, Fs::EVENT_REGISTER_FILESYSTEM_TYPES, static function (RegisterComponentTypesEvent $event): void {
             $event->types[] = BynderFs::class;
@@ -101,6 +114,8 @@ class Plugin extends BasePlugin
                     'Sync queued.',
                     'Couldn’t sync with Bynder.',
                     'The sync is taking long. Check the queue.',
+                    '{count, plural, one{# asset} other{# assets}} updated from Bynder.',
+                    'This asset was changed in Bynder. Reload to see the new version.',
                 ]);
             });
         }
@@ -192,19 +207,16 @@ class Plugin extends BasePlugin
         return $this->get('urls');
     }
 
+    public function getChanges(): Changes
+    {
+        /** @var Changes */
+        return $this->get('changes');
+    }
+
     public function getSetup(): Setup
     {
         /** @var Setup */
         return $this->get('setup');
-    }
-
-    /**
-     * A ready “Bynder” filesystem and volume, reading their connection
-     * from `.env` — see Utilities → Bynder for what's still missing.
-     */
-    protected function afterInstall(): void
-    {
-        $this->getSetup()->install();
     }
 
     /**

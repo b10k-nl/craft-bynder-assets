@@ -6,6 +6,7 @@ use b10k\bynderassets\fs\BynderFs;
 use Craft;
 use craft\elements\Asset;
 use craft\fieldlayoutelements\assets\AltField;
+use craft\fs\MissingFs;
 use craft\fieldlayoutelements\assets\AssetTitleField;
 use craft\models\FieldLayout;
 use craft\models\FieldLayoutTab;
@@ -90,7 +91,7 @@ class Setup extends Component
         $volumes = Craft::$app->getVolumes();
         foreach ($volumes->getAllVolumes() as $volume) {
             try {
-                if ($volume->getFs() instanceof BynderFs) {
+                if ($this->isBynder($volume->getFs())) {
                     $volumes->deleteVolume($volume);
                 }
             } catch (Throwable $e) {
@@ -121,14 +122,24 @@ class Setup extends Component
     }
 
     /**
-     * @return BynderFs[]
+     * @return \craft\base\FsInterface[]
      */
     private function bynderFilesystems(): array
     {
         return array_values(array_filter(
             Craft::$app->getFs()->getAllFilesystems(),
-            fn($fs) => $fs instanceof BynderFs,
+            fn($fs) => $this->isBynder($fs),
         ));
+    }
+
+    /**
+     * A Bynder filesystem, or one Craft shows as missing because this
+     * plugin was disabled or not installed at the time.
+     */
+    private function isBynder(mixed $fs): bool
+    {
+        return $fs instanceof BynderFs
+            || ($fs instanceof MissingFs && $fs->expectedType === BynderFs::class);
     }
 
     /**

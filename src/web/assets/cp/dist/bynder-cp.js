@@ -154,4 +154,55 @@
       $button.removeClass('loading').prop('disabled', false);
     }
   });
+
+  // Changes from Bynder
+  // ---------------------------------------------------------------------------
+  // Every 15 seconds, like Craft's element editor asking for recent activity:
+  // the Assets index refreshes itself, an open asset says it changed.
+
+  const CHANGES_MS = 15000;
+  let since = 0;
+  let toldAboutThisAsset = false;
+
+  function bynderIndex() {
+    const index = Craft.elementIndex;
+    return Craft.AssetIndex && index instanceof Craft.AssetIndex && index.$source && index.$source.data('fs-type') === FS_TYPE
+      ? index
+      : null;
+  }
+
+  function openAssetId() {
+    const match = window.location.pathname.match(/\/assets\/edit\/(\d+)/);
+    return match ? Number(match[1]) : null;
+  }
+
+  async function checkChanges() {
+    const index = bynderIndex();
+    const assetId = openAssetId();
+    if (document.visibilityState === 'visible' && (index || assetId)) {
+      try {
+        const { data } = await Craft.sendActionRequest('POST', 'bynder-assets/changes', {
+          params: { dontExtendSession: 1 },
+          data: { since },
+        });
+        const ids = (data.assetIds || []).map(Number);
+        if (since && ids.length) {
+          if (index) {
+            index.updateElements();
+            Craft.cp.displayNotice(t('{count, plural, one{# asset} other{# assets}} updated from Bynder.', { count: ids.length }));
+          }
+          if (assetId && !toldAboutThisAsset && ids.includes(assetId)) {
+            toldAboutThisAsset = true;
+            Craft.cp.displayNotice(t('This asset was changed in Bynder. Reload to see the new version.'));
+          }
+        }
+        since = data.now || since;
+      } catch (e) {
+        // Signed out, offline or a hiccup: try again next time.
+      }
+    }
+    setTimeout(checkChanges, CHANGES_MS);
+  }
+
+  $(() => setTimeout(checkChanges, 1000));
 })();

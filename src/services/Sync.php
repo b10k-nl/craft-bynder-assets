@@ -83,6 +83,7 @@ class Sync extends Component
             if ($asset) {
                 $asset->keepFileOnDelete = true;
                 Craft::$app->getElements()->deleteElement($asset, true);
+                Plugin::getInstance()->getChanges()->note($assetId);
                 $result->deleted++;
             }
         }
@@ -151,6 +152,7 @@ class Sync extends Component
             }
             $asset->keepFileOnDelete = true;
             Craft::$app->getElements()->deleteElement($asset, true);
+            Plugin::getInstance()->getChanges()->note((int)$asset->id);
 
             return 'removed';
         }
@@ -319,6 +321,7 @@ class Sync extends Component
         }
 
         $records->save((int)$asset->id, (int)$volume->id, $fs, $media, $asset->getFilename());
+        Plugin::getInstance()->getChanges()->note((int)$asset->id);
         $isNew ? $result->created++ : $result->updated++;
     }
 

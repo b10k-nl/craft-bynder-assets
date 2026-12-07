@@ -20,5 +20,7 @@ adheres to [Semantic Versioning](https://semver.org).
   Craft, or written in Craft with Bynder filling empty ones.
 - Asset usage reported to Bynder's Asset Tracker.
 - Webhooks: changes in Bynder reach Craft right away.
+- The control panel catches up with Bynder by itself: every 15 seconds the
+  Assets index refreshes when Bynder assets changed, and an open asset says so.
 - **Utilities → Bynder**: connection status, sync, webhook URL and log.
 - `php craft bynder-assets/sync` for scheduled syncs.
