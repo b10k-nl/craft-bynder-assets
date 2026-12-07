@@ -3,7 +3,7 @@
 All notable changes to Bynder Assets are documented here. This project
 adheres to [Semantic Versioning](https://semver.org).
 
-## 1.0.0-beta.1 - Unreleased
+## 1.0.0 - Unreleased
 
 ### Added
 
