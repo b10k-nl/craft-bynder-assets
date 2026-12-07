@@ -54,7 +54,10 @@
         "developerUrl": "https://b10k.nl",
         "documentationUrl": "https://github.com/b10k-nl/craft-bynder-assets/blob/main/README.md",
         "changelogUrl": "https://github.com/b10k-nl/craft-bynder-assets/blob/main/CHANGELOG.md",
-        "class": "b10k\\bynderassets\\Plugin"
+        "class": "b10k\\bynderassets\\Plugin",
+        "branch-alias": {
+            "dev-main": "1.0.x-dev"
+        }
     },
     "scripts": {
         "test": "phpunit",
