@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    name: Tests and PHPStan (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.4']
+    steps:
+      - uses: actions/checkout@v4
+
+      # The core library isn't on Packagist yet: check it out next to the plugin.
+      # Once it is, this step and the next can go.
+      - name: Check out craft-dam
+        uses: actions/checkout@v4
+        with:
+          repository: b10k-nl/craft-dam
+          path: .ci/craft-dam
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: composer:v2
+
+      - name: Use the checked-out craft-dam
+        run: >
+          composer config repositories.craft-dam
+          '{"type": "path", "url": ".ci/craft-dam", "options": {"symlink": false, "versions": {"b10k/craft-dam": "1.0.0"}}}'
+
+      - name: Install dependencies
+        run: composer update --no-interaction --no-progress --prefer-dist
+
+      - name: Tests
+        run: vendor/bin/phpunit
+
+      - name: PHPStan
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
