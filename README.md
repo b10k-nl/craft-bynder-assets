@@ -232,6 +232,11 @@ Anything else waits in the log for an admin to **Trust** it. Even a trusted
 message only tells Craft *which* asset changed; Craft then reads that asset
 from the Bynder API with its own credentials.
 
+A webhook queues a job, so the site needs a queue worker (`php craft queue/listen`)
+for changes to arrive within seconds; without one, Craft runs the queue only when
+someone opens the control panel. Restart the worker after updating the plugin:
+it keeps running the code it started with.
+
 Bynder's API can lag a few seconds behind a webhook. Craft notices when it
 still serves the old version and tries again shortly.
 
@@ -255,6 +260,7 @@ Per filesystem, choose where alt text is managed:
 - **Bynder** (default): every sync writes Bynder's value; in Craft the field is
   read-only and says so.
 - **Craft**: editors write it in Craft; Bynder only fills in empty ones.
+- **Craft only**: editors write it in Craft; Bynder never touches it.
 
 …and which Bynder field holds it: the **description**, or a **metaproperty**
 such as `AltText`.

@@ -122,9 +122,11 @@
     options: [
         { value: 'bynder', label: 'Bynder — synced to Craft, read-only there'|t('bynder-assets') },
         { value: 'craft', label: 'Craft — Bynder only fills in empty ones'|t('bynder-assets') },
+        { value: 'craftOnly', label: 'Craft only — Bynder never touches it'|t('bynder-assets') },
     ],
 }) }}
 
+<div id="bynder-alt-source"{% if fs.altOwner == 'craftOnly' %} class="hidden"{% endif %}>
 {{ forms.selectField({
     label: 'Bynder field'|t('bynder-assets'),
     instructions: 'Which Bynder field holds alternative text.'|t('bynder-assets'),
@@ -152,6 +154,30 @@
         placeholder: 'AltText',
     }) }}
 </div>
+</div>
+
+{% js %}
+(() => {
+    const owner = document.getElementById({{ 'altOwner'|namespaceInputId|json_encode|raw }});
+    const box = document.getElementById({{ 'bynder-alt-source'|namespaceInputId|json_encode|raw }});
+    const help = document.getElementById({{ 'altSource-instructions'|namespaceInputId|json_encode|raw }});
+    if (!owner || !box) {
+        return;
+    }
+    const texts = {
+        bynder: {{ 'Which Bynder field holds alternative text.'|t('bynder-assets')|json_encode|raw }},
+        craft: {{ 'Empty alternative text is filled in from this Bynder field.'|t('bynder-assets')|json_encode|raw }},
+    };
+    const update = () => {
+        box.classList.toggle('hidden', owner.value === 'craftOnly');
+        if (help && texts[owner.value]) {
+            help.textContent = texts[owner.value];
+        }
+    };
+    owner.addEventListener('change', update);
+    update();
+})();
+{% endjs %}
 
 <p class="light">{{ 'The volume’s field layout needs the Alternative Text field for it to show on assets.'|t('bynder-assets') }}</p>
 

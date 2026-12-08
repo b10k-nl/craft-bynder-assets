@@ -57,6 +57,25 @@ class Records extends Component
     }
 
     /**
+     * The extra Bynder data kept with a row: tags, copyright, title,
+     * metaproperties, …
+     *
+     * @param array<string,mixed>|null $row
+     * @return array<string,mixed>
+     */
+    public static function dataOf(?array $row): array
+    {
+        $data = $row['data'] ?? null;
+        // Rows written before 1.0 hold the JSON encoded twice (a JSON string
+        // holding JSON), so decode until it is an array.
+        for ($i = 0; $i < 2 && is_string($data); $i++) {
+            $data = Json::decodeIfJson($data);
+        }
+
+        return is_array($data) ? $data : [];
+    }
+
+    /**
      * The alternative text Bynder had for an asset at the last sync:
      * false when that sync predates alt-text support (nothing known yet).
      *
@@ -64,8 +83,8 @@ class Records extends Component
      */
     public static function bynderAltOf(?array $row): string|null|false
     {
-        $data = $row ? Json::decodeIfJson((string)($row['data'] ?? '')) : null;
-        if (!is_array($data) || !array_key_exists('alt', $data)) {
+        $data = self::dataOf($row);
+        if (!array_key_exists('alt', $data)) {
             return false;
         }
 
@@ -121,14 +140,18 @@ class Records extends Component
             'dateModified' => $media->dateModified,
             'isPublic' => $media->isPublic,
             'limited' => $media->limited,
-            'data' => Json::encode([
+            // An array: the JSON column encodes it once (a string would be encoded again).
+            'data' => [
                 'tags' => $media->tags,
                 'copyright' => $media->copyright,
                 'thumbnails' => $media->thumbnails,
                 'original' => $media->original,
                 'videoPreviewUrls' => $media->videoPreviewUrls,
                 'alt' => $fs->bynderAlt($media),
-            ]),
+                'title' => $media->name,
+                'description' => $media->description,
+                'properties' => $media->properties,
+            ],
             'dateSynced' => Db::prepareDateForDb(new \DateTime()),
         ];
 

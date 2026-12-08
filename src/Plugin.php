@@ -6,6 +6,7 @@ use b10k\bynderassets\fs\BynderFs;
 use b10k\bynderassets\behaviors\AssetQueryBehavior;
 use b10k\bynderassets\services\Changes;
 use b10k\bynderassets\services\Collections;
+use b10k\bynderassets\services\Details;
 use b10k\bynderassets\services\Guard;
 use b10k\bynderassets\services\Records;
 use b10k\bynderassets\services\Sync;
@@ -72,6 +73,7 @@ class Plugin extends BasePlugin
                 'webhooks' => Webhooks::class,
                 'setup' => Setup::class,
                 'changes' => Changes::class,
+                'details' => Details::class,
             ],
         ];
     }
@@ -135,6 +137,7 @@ class Plugin extends BasePlugin
         Event::on(Asset::class, Element::EVENT_DEFINE_ACTION_MENU_ITEMS, [$guard, 'handleActionMenuItems']);
         Event::on(FieldLayout::class, FieldLayout::EVENT_CREATE_FORM, [$guard, 'handleCreateForm']);
         Event::on(Asset::class, Element::EVENT_BEFORE_SAVE, [$guard, 'handleBeforeSave']);
+        Event::on(Asset::class, Element::EVENT_DEFINE_METADATA, [$this->getDetails(), 'handleMetadata']);
         Event::on(AssetsField::class, Model::EVENT_AFTER_VALIDATE, [$guard, 'handleAssetsFieldValidate']);
         if (Craft::$app->getRequest()->getIsCpRequest()) {
             Event::on(View::class, View::EVENT_AFTER_RENDER_TEMPLATE, [$guard, 'handleAfterRenderTemplate']);
@@ -205,6 +208,12 @@ class Plugin extends BasePlugin
     {
         /** @var Urls */
         return $this->get('urls');
+    }
+
+    public function getDetails(): Details
+    {
+        /** @var Details */
+        return $this->get('details');
     }
 
     public function getChanges(): Changes

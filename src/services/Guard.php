@@ -3,6 +3,7 @@
 namespace b10k\bynderassets\services;
 
 use b10k\bynderassets\fieldlayoutelements\BynderAltField;
+use b10k\bynderassets\fieldlayoutelements\BynderTitleField;
 use b10k\bynderassets\fs\BynderFs;
 use b10k\bynderassets\Plugin;
 use Craft;
@@ -17,6 +18,7 @@ use craft\events\DefineMenuItemsEvent;
 use craft\events\ModelEvent;
 use craft\events\TemplateEvent;
 use craft\fieldlayoutelements\assets\AltField;
+use craft\fieldlayoutelements\assets\AssetTitleField;
 use craft\fieldlayoutelements\CustomField;
 use craft\fields\Assets as AssetsField;
 use craft\events\RegisterElementActionsEvent;
@@ -89,7 +91,7 @@ class Guard extends Component
     public function handleCreateForm(CreateFieldLayoutFormEvent $event): void
     {
         $this->hideFieldUploads($event);
-        $this->lockAlt($event);
+        $this->lockBynderFields($event);
     }
 
     /**
@@ -166,20 +168,24 @@ class Guard extends Component
     /**
      * Shows the Alternative Text field read-only when Bynder owns it.
      */
-    private function lockAlt(CreateFieldLayoutFormEvent $event): void
+    private function lockBynderFields(CreateFieldLayoutFormEvent $event): void
     {
         $asset = $event->element;
-        if (!$asset instanceof Asset || !$this->bynderOwnsAlt($asset)) {
+        if (!$asset instanceof Asset || !$this->isBynderVolume($asset->getVolumeId() ? $asset->getVolume() : null)) {
             return;
         }
+        $lockAlt = $this->bynderOwnsAlt($asset);
 
         $tabs = [];
         foreach ($event->tabs as $tab) {
             $elements = $tab->getElements();
             $swapped = false;
             foreach ($elements as $i => $element) {
-                if ($element instanceof AltField && !$element instanceof BynderAltField) {
+                if ($lockAlt && $element instanceof AltField && !$element instanceof BynderAltField) {
                     $elements[$i] = BynderAltField::fromAltField($element);
+                    $swapped = true;
+                } elseif ($element instanceof AssetTitleField && !$element instanceof BynderTitleField) {
+                    $elements[$i] = BynderTitleField::fromTitleField($element);
                     $swapped = true;
                 }
             }
@@ -194,17 +200,26 @@ class Guard extends Component
     }
 
     /**
-     * Keeps Bynder's alternative text when an asset is saved some other way
+     * Keeps Bynder's title and alternative text when an asset is saved some other way
      * (GraphQL, a plugin, a console script): Bynder owns it.
      */
     public function handleBeforeSave(ModelEvent $event): void
     {
         $asset = $event->sender;
-        if (!$asset instanceof Asset || !$asset->id || $asset->getScenario() === Asset::SCENARIO_INDEX || !$this->bynderOwnsAlt($asset)) {
+        if (!$asset instanceof Asset || !$asset->id || $asset->getScenario() === Asset::SCENARIO_INDEX) {
+            return;
+        }
+        $row = Plugin::getInstance()->getRecords()->findByAssetId((int)$asset->id);
+        if ($row === null) {
             return;
         }
 
-        $alt = Records::bynderAltOf(Plugin::getInstance()->getRecords()->findByAssetId((int)$asset->id));
+        $title = Records::dataOf($row)['title'] ?? null;
+        if (is_string($title) && $title !== '') {
+            $asset->title = $title;
+        }
+
+        $alt = $this->bynderOwnsAlt($asset) ? Records::bynderAltOf($row) : false;
         if ($alt !== false) {
             $asset->alt = $alt;
         }

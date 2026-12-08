@@ -77,6 +77,8 @@ class BynderFs extends Fs
 
     public const ALT_BYNDER = 'bynder';
     public const ALT_CRAFT = 'craft';
+    /** Craft only: Bynder never touches alternative text. */
+    public const ALT_CRAFT_ONLY = 'craftOnly';
 
     public const ALT_FROM_DESCRIPTION = 'description';
     public const ALT_FROM_METAPROPERTY = 'metaproperty';
@@ -92,6 +94,14 @@ class BynderFs extends Fs
 
     /** @var string The metaproperty holding alt text, e.g. `AltText`. */
     public string $altMetaproperty = '';
+
+    /**
+     * Whether Bynder fills in empty alternative text (Craft manages it, Bynder helps).
+     */
+    public function fillsEmptyAlt(): bool
+    {
+        return $this->altOwner === self::ALT_CRAFT;
+    }
 
     public function isAltManagedInBynder(): bool
     {
@@ -173,9 +183,9 @@ class BynderFs extends Fs
         $rules[] = [['clientId', 'clientSecret'], 'required', 'when' => fn(self $fs) => $fs->authMethod === self::AUTH_OAUTH];
         $rules[] = [['token'], 'required', 'when' => fn(self $fs) => $fs->authMethod === self::AUTH_TOKEN];
         $rules[] = [['assetTypes'], 'required'];
-        $rules[] = [['altOwner'], 'in', 'range' => [self::ALT_BYNDER, self::ALT_CRAFT]];
+        $rules[] = [['altOwner'], 'in', 'range' => [self::ALT_BYNDER, self::ALT_CRAFT, self::ALT_CRAFT_ONLY]];
         $rules[] = [['altSource'], 'in', 'range' => [self::ALT_FROM_DESCRIPTION, self::ALT_FROM_METAPROPERTY]];
-        $rules[] = [['altMetaproperty'], 'required', 'when' => fn(self $fs) => $fs->altSource === self::ALT_FROM_METAPROPERTY];
+        $rules[] = [['altMetaproperty'], 'required', 'when' => fn(self $fs) => $fs->altSource === self::ALT_FROM_METAPROPERTY && $fs->altOwner !== self::ALT_CRAFT_ONLY];
         $rules[] = [['usageIntegrationId'], 'required', 'when' => fn(self $fs) => $fs->reportUsage];
         $rules[] = [['usageIntegrationId'], function(string $attribute) {
             $id = trim((string)App::parseEnv($this->usageIntegrationId));

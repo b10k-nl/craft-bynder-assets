@@ -272,8 +272,9 @@ class Sync extends Component
         }
 
         $alt = $fs->bynderAlt($media);
-        // Rows from before alt-text support carry no alt: refresh them once.
+        // Rows from before alt text and metaproperties were kept: refresh them once.
         $altInSync = Records::bynderAltOf($row) !== false
+            && array_key_exists('properties', Records::dataOf($row))
             && (!$fs->isAltManagedInBynder() || ($asset && (string)$asset->alt === (string)$alt));
 
         if ($asset && $row && $altInSync && (int)($row['dateModified'] ?? 0) === (int)$media->dateModified && $row['url'] === $media->url()) {
@@ -302,7 +303,7 @@ class Sync extends Component
         $asset->title = $media->name;
         if ($fs->isAltManagedInBynder()) {
             $asset->alt = $alt;
-        } elseif ($alt !== null && trim((string)$asset->alt) === '') {
+        } elseif ($fs->fillsEmptyAlt() && $alt !== null && trim((string)$asset->alt) === '') {
             // Craft owns it: Bynder only fills it in where nobody has written one yet.
             $asset->alt = $alt;
         }
