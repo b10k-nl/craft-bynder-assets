@@ -25,24 +25,29 @@ class Urls extends Component
 {
     public function handleBeforeDefineUrl(DefineAssetUrlEvent $event): void
     {
-        $row = $this->rowFor($event->asset);
-        if ($row === null) {
+        [$row, $fs] = $this->rowFor($event->asset);
+        if ($row === null || $fs === null) {
             return;
         }
 
-        $event->url = $this->url($row, $event->transform);
+        // Craft makes this transform itself, from the original, into the transform filesystem.
+        if ($event->transform && $row['type'] === 'image' && $this->craftTransforms($event->asset, $fs)) {
+            return;
+        }
+
+        $event->url = $this->url($row, $event->transform, $fs);
         $event->handled = true;
     }
 
     public function handleThumbUrl(DefineAssetThumbUrlEvent $event): void
     {
-        $row = $this->rowFor($event->asset);
+        [$row, $fs] = $this->rowFor($event->asset);
         if ($row === null) {
             return;
         }
 
-        if ($row['type'] === 'image' && !empty($row['transformBaseUrl'])) {
-            $event->url = $this->url($row, ['width' => $event->width, 'height' => $event->height, 'mode' => 'crop']);
+        if ($row['type'] === 'image' && $this->usesDat($row, $fs)) {
+            $event->url = $this->url($row, ['width' => $event->width, 'height' => $event->height, 'mode' => 'crop'], $fs);
         } else {
             $event->url = $row['thumbnailUrl'] ?: null;
         }
@@ -51,11 +56,18 @@ class Urls extends Component
     /**
      * @param array<string,mixed> $row
      */
-    public function url(array $row, mixed $transform = null): ?string
+    public function url(array $row, mixed $transform = null, ?BynderFs $fs = null): ?string
     {
-        $plain = $row['url'] ?: null;
+        if ($row['type'] !== 'image') {
+            return $row['url'] ?: null;
+        }
 
-        if (!$transform || $row['type'] !== 'image' || empty($row['transformBaseUrl'])) {
+        if (!$this->usesDat($row, $fs)) {
+            return $this->derivativeUrl($row, $transform, $fs);
+        }
+
+        $plain = $row['url'] ?: null;
+        if (!$transform) {
             return $plain;
         }
 
@@ -72,10 +84,79 @@ class Urls extends Component
             url: (string)$plain,
             width: $row['width'] !== null ? (int)$row['width'] : null,
             height: $row['height'] !== null ? (int)$row['height'] : null,
-            data: ['datUrl' => (string)$row['transformBaseUrl']],
+            data: array_filter([
+                'datUrl' => (string)$row['transformBaseUrl'],
+                'focalPoint' => Records::focalPointOf($row),
+            ]),
         );
 
         return Plugin::getInstance()->getProvider()->transformUrl($asset, $t);
+    }
+
+    /**
+     * Without DAT: one of Bynder's fixed derivatives. A named Craft transform
+     * whose handle matches a derivative (say `hero` and a `hero` derivative)
+     * gets that one; anything else the volume's default derivative.
+     *
+     * @param array<string,mixed> $row
+     */
+    public function derivativeUrl(array $row, mixed $transform = null, ?BynderFs $fs = null): ?string
+    {
+        $data = Records::dataOf($row);
+        $derivatives = array_filter((array)($data['thumbnails'] ?? []), fn($url) => is_string($url) && $url !== '');
+
+        $handle = match (true) {
+            is_string($transform) => $transform,
+            $transform instanceof ImageTransform => $transform->handle,
+            default => null,
+        };
+        if (is_string($handle) && $handle !== '') {
+            foreach ($derivatives as $name => $url) {
+                if (strcasecmp((string)$name, $handle) === 0) {
+                    return $url;
+                }
+            }
+        }
+
+        $default = $fs !== null ? trim($fs->imageDerivative) : 'webimage';
+        foreach ($derivatives as $name => $url) {
+            if (strcasecmp((string)$name, $default) === 0) {
+                return $url;
+            }
+        }
+
+        $original = $data['original'] ?? null;
+
+        return $derivatives['webimage'] ?? (is_string($original) && $original !== '' ? $original : null) ?? ($row['url'] ?: null);
+    }
+
+    /**
+     * Whether image URLs go through DAT: the volume says so and Bynder gave
+     * the asset a DAT URL (portals without DAT don't).
+     *
+     * @param array<string,mixed> $row
+     */
+    public function usesDat(array $row, ?BynderFs $fs): bool
+    {
+        return ($fs === null || $fs->imageUrls === BynderFs::IMAGES_DAT) && !empty($row['transformBaseUrl']);
+    }
+
+    /**
+     * Whether Craft makes this volume's transforms itself: the volume asks
+     * for it and has a transform filesystem to write them to (a Bynder
+     * volume can't hold files).
+     */
+    public function craftTransforms(Asset $asset, BynderFs $fs): bool
+    {
+        if ($fs->imageUrls !== BynderFs::IMAGES_CRAFT) {
+            return false;
+        }
+
+        try {
+            return !$asset->getVolume()->getTransformFs() instanceof BynderFs;
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     /**
@@ -126,22 +207,25 @@ class Urls extends Component
     }
 
     /**
-     * @return array<string,mixed>|null
+     * The sync record and filesystem of an asset in a Bynder volume.
+     *
+     * @return array{0:array<string,mixed>|null,1:BynderFs|null}
      */
-    private function rowFor(Asset $asset): ?array
+    private function rowFor(Asset $asset): array
     {
         if (!$asset->id || !$asset->getVolumeId()) {
-            return null;
+            return [null, null];
         }
 
         try {
-            if (!$asset->getVolume()->getFs() instanceof BynderFs) {
-                return null;
-            }
+            $fs = $asset->getVolume()->getFs();
         } catch (Throwable) {
-            return null;
+            return [null, null];
+        }
+        if (!$fs instanceof BynderFs) {
+            return [null, null];
         }
 
-        return Plugin::getInstance()->getRecords()->findByAssetId((int)$asset->id);
+        return [Plugin::getInstance()->getRecords()->findByAssetId((int)$asset->id), $fs];
     }
 }

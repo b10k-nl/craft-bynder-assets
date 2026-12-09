@@ -2,6 +2,8 @@
 
 namespace b10k\bynderassets;
 
+use b10k\bynderassets\conditions\BynderValueConditionRule;
+use b10k\bynderassets\fieldlayoutelements\BynderDetails;
 use b10k\bynderassets\fs\BynderFs;
 use b10k\bynderassets\behaviors\AssetQueryBehavior;
 use b10k\bynderassets\services\Changes;
@@ -25,7 +27,11 @@ use craft\fields\Assets as AssetsField;
 use craft\models\FieldLayout;
 use craft\db\Query;
 use craft\elements\db\AssetQuery;
+use craft\base\conditions\BaseCondition;
+use craft\elements\conditions\assets\AssetCondition;
 use craft\events\DefineBehaviorsEvent;
+use craft\events\RegisterConditionRulesEvent;
+use craft\events\DefineFieldLayoutElementsEvent;
 use craft\elements\db\ElementQuery;
 use craft\events\PluginEvent;
 use craft\events\PopulateElementsEvent;
@@ -35,7 +41,9 @@ use craft\services\Elements;
 use craft\services\Fs;
 use craft\services\Plugins;
 use craft\helpers\UrlHelper;
+use craft\services\ProjectConfig;
 use craft\services\Utilities;
+use craft\services\Volumes;
 use craft\web\View;
 use yii\base\Event;
 
@@ -52,7 +60,7 @@ use yii\base\Event;
  */
 class Plugin extends BasePlugin
 {
-    public string $schemaVersion = '1.5.0';
+    public string $schemaVersion = '1.6.0';
     public bool $hasCpSettings = true;
 
     private ?BynderProvider $provider = null;
@@ -95,6 +103,17 @@ class Plugin extends BasePlugin
             $event->types[] = BynderFs::class;
         });
 
+        // A new Bynder volume, or changed filters arriving with a deploy: sync on its own.
+        $syncChanged = function(): void {
+            try {
+                $this->getSync()->syncChangedVolumes();
+            } catch (\Throwable $e) {
+                Craft::warning("Couldn’t queue a Bynder sync: {$e->getMessage()}", __METHOD__);
+            }
+        };
+        Event::on(Volumes::class, Volumes::EVENT_AFTER_SAVE_VOLUME, $syncChanged);
+        Event::on(ProjectConfig::class, ProjectConfig::EVENT_AFTER_APPLY_CHANGES, $syncChanged);
+
         Event::on(Utilities::class, Utilities::EVENT_REGISTER_UTILITIES, static function (RegisterComponentTypesEvent $event): void {
             $event->types[] = BynderUtility::class;
         });
@@ -122,6 +141,29 @@ class Plugin extends BasePlugin
             });
         }
 
+        // “Bynder details” for asset field layouts: Bynder's data in the content area.
+        Event::on(FieldLayout::class, FieldLayout::EVENT_DEFINE_UI_ELEMENTS, static function(DefineFieldLayoutElementsEvent $event): void {
+            if ($event->sender instanceof FieldLayout && $event->sender->type === Asset::class) {
+                $event->elements[] = BynderDetails::class;
+            }
+        });
+
+        // Bynder's tags and metaproperties as filters in the Assets index (and every asset condition).
+        Event::on(AssetCondition::class, BaseCondition::EVENT_REGISTER_CONDITION_RULES, function(RegisterConditionRulesEvent $event): void {
+            try {
+                $names = $this->getRecords()->valueNames();
+                $hasTags = $this->getRecords()->valuesOf(Records::TAGS) !== [];
+            } catch (\Throwable) {
+                return;
+            }
+            if ($hasTags) {
+                $event->conditionRules[] = ['class' => BynderValueConditionRule::class, 'metaproperty' => Records::TAGS];
+            }
+            foreach ($names as $name) {
+                $event->conditionRules[] = ['class' => BynderValueConditionRule::class, 'metaproperty' => $name];
+            }
+        });
+
         Event::on(Asset::class, Asset::EVENT_BEFORE_DEFINE_URL, [$this->getUrls(), 'handleBeforeDefineUrl']);
         Event::on(Assets::class, Assets::EVENT_DEFINE_THUMB_URL, [$this->getUrls(), 'handleThumbUrl']);
 
@@ -137,6 +179,7 @@ class Plugin extends BasePlugin
         Event::on(Asset::class, Element::EVENT_DEFINE_ACTION_MENU_ITEMS, [$guard, 'handleActionMenuItems']);
         Event::on(FieldLayout::class, FieldLayout::EVENT_CREATE_FORM, [$guard, 'handleCreateForm']);
         Event::on(Asset::class, Element::EVENT_BEFORE_SAVE, [$guard, 'handleBeforeSave']);
+        Event::on(Elements::class, Elements::EVENT_AUTHORIZE_SAVE, [$guard, 'handleAuthorizeSave']);
         Event::on(Asset::class, Element::EVENT_DEFINE_METADATA, [$this->getDetails(), 'handleMetadata']);
         Event::on(AssetsField::class, Model::EVENT_AFTER_VALIDATE, [$guard, 'handleAssetsFieldValidate']);
         if (Craft::$app->getRequest()->getIsCpRequest()) {

@@ -23,7 +23,7 @@ account still see exactly what the Bynder team published.
 - **Asset usage** is reported to Bynder's Asset Tracker, so Bynder users see
   which pages use an asset.
 
-> **Status: beta.** Tested on a Bynder sandbox portal; see
+> Version 1.0 reads from Bynder; writing back to Bynder is on the roadmap. See
 > [Known gaps](#known-gaps).
 
 ## Contents
@@ -108,12 +108,20 @@ prefer an OAuth app on production.
 | Asset types | Image, video, document, audio, 3D |
 | Collection | Only assets in this collection (its ID) |
 | Tags | Only assets with these tags, comma-separated |
+| Metaproperties | Only assets with these metaproperty options, e.g. Country: `Netherlands, Belgium` |
 | Show collections | Collections as sources under the volume |
+| Image URLs and transforms | Bynder DAT, Bynder derivatives, or Craft's own transforms |
 | Alternative text | Where alt text is managed, and which Bynder field holds it |
 | Report usage to Bynder | Asset Tracker; needs an integration ID |
 
 Several portals, or several slices of one portal, are several filesystems,
 each with its own volume.
+
+Metaproperty filters are picked from lists of the portal's metaproperties and
+their options, loaded from Bynder (needs the `meta.assetbank:read` scope). An
+asset has to match every row, and any of the options
+within a row: Country `Netherlands, Belgium` with Brand `Velo` brings in Velo's
+Dutch and Belgian assets.
 
 ## Working with Bynder assets
 
@@ -126,8 +134,20 @@ assets. Assets fields can't upload into a Bynder volume: Craft won't save a
 field whose upload location is one, and hides **Upload a file** where it
 would land there. Choose a regular volume for uploads.
 
-Title, alternative text (when Bynder manages it), size and dimensions come from
-Bynder and update with every sync.
+Title, alternative text (when Bynder manages it), focus point, size and
+dimensions come from Bynder and update with every sync.
+
+Bynder's description, tags, copyright and metaproperties show under the
+asset's fields. To put them somewhere else, add the **Bynder details** UI
+element to the volume's field layout where you want them.
+
+Bynder's tags and metaproperties are filters in the Assets index (the filter
+icon by the search box, under **Bynder**), and in any asset condition, such as
+an Assets field's sources.
+
+A Bynder asset with nothing to edit in Craft (no custom fields, alt text from
+Bynder) opens read-only, without a Save button. Files can't be renamed or
+moved from Craft.
 
 ## Templates
 
@@ -157,6 +177,30 @@ Transform settings map onto DAT like this:
 
 DAT never enlarges: a transform larger than the original is scaled down to fit
 it, keeping its shape.
+
+When the image has a focus point in Bynder, crops keep it in frame
+(`focuspoint=`), as Craft does with its own focal points. Set it in Bynder;
+Craft shows it but doesn't change it.
+
+#### Without DAT
+
+Not every Bynder portal has Dynamic Asset Transformation. Under **Image URLs
+and transforms** the filesystem has two other ways:
+
+- **Bynder derivatives**: the fixed sizes set up in Bynder. Image URLs use the
+  derivative you name (`webimage` by default). A named Craft transform whose
+  handle matches a derivative uses that derivative, so `image.getUrl('hero')`
+  gets Bynder's `hero`.
+- **Craft**: Craft downloads the original from Bynder and makes its own
+  transforms. Give the volume a **Transform Filesystem** (a local folder, say)
+  to store them; a Bynder volume can't hold files.
+
+Derivatives come in the sizes Bynder is set up with, and Bynder's API doesn't
+say what those sizes are. So `getSrcset()` lists the same file for every width,
+and every screen loads it. **For responsive images without DAT, choose Craft.**
+Derivatives suit sites that need one size per place, or a few named sizes.
+
+Assets that Bynder gives no DAT URL use the derivative, whatever the setting.
 
 ### Responsive images
 
@@ -210,6 +254,10 @@ Three ways, all of them only ever change Craft, never Bynder:
 A sync adds new assets, updates changed ones and removes assets that left
 Bynder or no longer match the filters. Removing a record never touches a file.
 Collections update with every sync.
+
+A new Bynder volume, and a volume whose filters or alt text settings change,
+syncs on its own, in the queue: after saving in the control panel, and after
+`project-config/apply` on deploy. The Assets index refreshes when it's done.
 
 ### Webhooks
 

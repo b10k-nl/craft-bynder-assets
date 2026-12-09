@@ -17,6 +17,9 @@ final class BynderMedia
      * @param array<string,string> $thumbnails mini, thul, webimage, …
      * @param array<string,string> $properties Metaproperty values by metaproperty name, e.g. `AltText`.
      * @param string[] $videoPreviewUrls Bynder's web-playable renditions of a video (MP4).
+     * @param array<string,string[]> $propertyValues Metaproperty values by name, one by one.
+     * @param array{x:float,y:float}|null $focalPoint Where the image's subject is, as
+     * fractions of its width and height (0–1, from the top left); null when unset.
      */
     public function __construct(
         public readonly string $id,
@@ -37,6 +40,8 @@ final class BynderMedia
         public readonly ?string $original,
         public readonly array $properties = [],
         public readonly array $videoPreviewUrls = [],
+        public readonly ?array $focalPoint = null,
+        public readonly array $propertyValues = [],
     ) {
     }
 
@@ -71,6 +76,7 @@ final class BynderMedia
 
         // Metaproperties come as `property_<name>`: a list of values, or one value.
         $properties = [];
+        $propertyValues = [];
         foreach ($item as $key => $value) {
             if (!is_string($key) || !str_starts_with($key, 'property_')) {
                 continue;
@@ -80,17 +86,21 @@ final class BynderMedia
                 fn(string $v) => $v !== '',
             );
             if ($values !== []) {
-                $properties[substr($key, 9)] = implode(', ', $values);
+                $properties[substr($key, 9)] = implode(', ', array_unique($values));
+                $propertyValues[substr($key, 9)] = array_values(array_unique($values));
             }
         }
+
+        $width = self::int($item['width'] ?? null);
+        $height = self::int($item['height'] ?? null);
 
         return new self(
             id: $id,
             name: self::string($item['name'] ?? null) ?? $id,
             type: in_array($type, self::TYPES, true) ? $type : 'document',
             extension: $extension,
-            width: self::int($item['width'] ?? null),
-            height: self::int($item['height'] ?? null),
+            width: $width,
+            height: $height,
             fileSize: self::int($item['fileSize'] ?? null),
             dateModified: $timestamp !== false ? $timestamp : null,
             description: self::string($item['description'] ?? null),
@@ -106,7 +116,50 @@ final class BynderMedia
                 (array)($item['videoPreviewURLs'] ?? []),
                 fn($url) => is_string($url) && str_starts_with($url, 'https://'),
             )),
+            focalPoint: self::focalPoint($item, $width, $height),
+            propertyValues: $propertyValues,
         );
+    }
+
+    /**
+     * The focus point set in Bynder, as fractions. Bynder gives it in pixels
+     * of the original (`activeOriginalFocusPoint: {x, y}`); fractions are
+     * taken as they are.
+     *
+     * @param array<string,mixed> $item
+     * @return array{x:float,y:float}|null
+     */
+    private static function focalPoint(array $item, ?int $width, ?int $height): ?array
+    {
+        $point = $item['activeOriginalFocusPoint'] ?? $item['focusPoint'] ?? $item['focalPoint'] ?? null;
+        if (!is_array($point) || !is_numeric($point['x'] ?? null) || !is_numeric($point['y'] ?? null)) {
+            return null;
+        }
+
+        $x = (float)$point['x'];
+        $y = (float)$point['y'];
+        if ($x > 1 || $y > 1) {
+            if (!$width || !$height) {
+                return null;
+            }
+            $x /= $width;
+            $y /= $height;
+        }
+        if ($x < 0 || $y < 0 || $x > 1 || $y > 1) {
+            return null;
+        }
+
+        return ['x' => round($x, 4), 'y' => round($y, 4)];
+    }
+
+    /**
+     * Whether the image's subject is somewhere other than the middle — the
+     * only case where a crop needs to know about it.
+     */
+    public function hasFocalPoint(): bool
+    {
+        return $this->focalPoint !== null
+            && (abs($this->focalPoint['x'] - 0.5) > 0.001 || abs($this->focalPoint['y'] - 0.5) > 0.001);
     }
 
     /**

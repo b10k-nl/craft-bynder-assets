@@ -5,6 +5,7 @@ namespace b10k\bynderassets\services;
 use b10k\bynderassets\fs\BynderFs;
 use Craft;
 use craft\elements\Asset;
+use b10k\bynderassets\fieldlayoutelements\BynderDetails;
 use craft\fieldlayoutelements\assets\AltField;
 use craft\fs\MissingFs;
 use craft\fieldlayoutelements\assets\AssetTitleField;
@@ -109,13 +110,14 @@ class Setup extends Component
     }
 
     /**
-     * Title and Alternative Text: alt text is what most sites want from Bynder.
+     * Title, Alternative Text and Bynder's own details: alt text is what most
+     * sites want from Bynder.
      */
     private function fieldLayout(): FieldLayout
     {
         $layout = new FieldLayout(['type' => Asset::class]);
         $tab = new FieldLayoutTab(['name' => Craft::t('app', 'Content'), 'layout' => $layout]);
-        $tab->setElements([new AssetTitleField(), new AltField()]);
+        $tab->setElements([new AssetTitleField(), new AltField(), new BynderDetails()]);
         $layout->setTabs([$tab]);
 
         return $layout;

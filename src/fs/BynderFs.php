@@ -66,6 +66,84 @@ class BynderFs extends Fs
     /** @var string Only assets with these tags (comma-separated). */
     public string $tags = '';
 
+    /**
+     * @var array<int,array{metaproperty?:string,values?:string}> Only assets with
+     * these metaproperty options, e.g. `[['metaproperty' => 'Country', 'values' => 'Netherlands, Belgium']]`.
+     * Rows combine with AND; the values within a row with OR.
+     */
+    public array $metaproperties = [];
+
+    /**
+     * The metaproperty filters with environment variables resolved and empty rows left out.
+     *
+     * @return array<string,string[]> Option names by metaproperty name.
+     */
+    public function getMetapropertyFilters(): array
+    {
+        $filters = [];
+        foreach ($this->metaproperties as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            // API names have underscores where Bynder's labels have spaces: Usage_Rights.
+            $name = str_replace(' ', '_', preg_replace('/^property_/', '', trim((string)App::parseEnv((string)($row['metaproperty'] ?? '')))) ?? '');
+            $values = array_values(array_filter(
+                array_map('trim', explode(',', (string)App::parseEnv((string)($row['values'] ?? '')))),
+                fn(string $value) => $value !== '',
+            ));
+            if ($name !== '' && $values !== []) {
+                $filters[$name] = array_values(array_unique([...($filters[$name] ?? []), ...$values]));
+            }
+        }
+
+        return $filters;
+    }
+
+    /**
+     * The portal's metaproperties and their options, for the filter
+     * dropdowns; null when Bynder can't be reached (not set up yet).
+     * Cached for ten minutes.
+     *
+     * @return array<int,array{name:string, label:string, options:array<int,array{name:string, label:string}>}>|null
+     */
+    public function getMetapropertyChoices(): ?array
+    {
+        $domain = $this->getPortalDomain();
+        if ($domain === '' || $this->missingEnvVars() !== []) {
+            return null;
+        }
+
+        $cache = Craft::$app->getCache();
+        $key = 'bynder-assets:metaproperties:' . $domain;
+        $choices = $cache->get($key);
+        if (is_array($choices)) {
+            return $choices;
+        }
+
+        try {
+            $choices = $this->getApi()->metaproperties();
+        } catch (\Throwable $e) {
+            Craft::warning("Couldn’t load Bynder metaproperties: {$e->getMessage()}", __METHOD__);
+            return null;
+        }
+        $cache->set($key, $choices, 600);
+
+        return $choices;
+    }
+
+    /** DAT: Bynder resizes and crops on the fly (Dynamic Asset Transformation). */
+    public const IMAGES_DAT = 'dat';
+    /** Bynder's fixed derivatives; Craft transforms pick a derivative by handle. */
+    public const IMAGES_DERIVATIVES = 'derivatives';
+    /** Craft makes the transforms itself, into the volume's transform filesystem. */
+    public const IMAGES_CRAFT = 'craft';
+
+    /** @var string How image URLs and transforms are made: `dat`, `derivatives` or `craft`. */
+    public string $imageUrls = self::IMAGES_DAT;
+
+    /** @var string The Bynder derivative for plain image URLs when not using DAT, e.g. `webimage`. */
+    public string $imageDerivative = 'webimage';
+
     /** @var bool Tell Bynder where its assets are used on the site (Bynder's Asset Tracker). */
     public bool $reportUsage = false;
 
@@ -152,6 +230,19 @@ class BynderFs extends Fs
         return $id !== '' && !str_starts_with($id, '$') ? $id : null;
     }
 
+    /**
+     * Changed filters bring the volume's assets in step on their own.
+     */
+    public function afterSave(bool $isNew): void
+    {
+        parent::afterSave($isNew);
+        try {
+            Plugin::getInstance()->getSync()->syncChangedVolumes($this);
+        } catch (\Throwable $e) {
+            Craft::warning("Couldn’t queue a Bynder sync: {$e->getMessage()}", __METHOD__);
+        }
+    }
+
     public static function displayName(): string
     {
         return 'Bynder';
@@ -165,6 +256,19 @@ class BynderFs extends Fs
         // Filesystems saved before OAuth support had only a token.
         if (!isset($config['authMethod']) && !empty($config['token']) && empty($config['clientId'])) {
             $config['authMethod'] = self::AUTH_TOKEN;
+        }
+        // An editable table posts '' when empty.
+        if (array_key_exists('metaproperties', $config) && !is_array($config['metaproperties'])) {
+            $config['metaproperties'] = [];
+        }
+        if (isset($config['metaproperties'])) {
+            // Options come as text (`a, b`) or, from the option checkboxes, as a list.
+            $config['metaproperties'] = array_values(array_filter(array_map(fn($row) => [
+                'metaproperty' => trim((string)($row['metaproperty'] ?? '')),
+                'values' => is_array($row['values'] ?? null)
+                    ? implode(', ', array_filter(array_map(fn($v) => trim((string)$v), $row['values']), fn($v) => $v !== ''))
+                    : trim((string)($row['values'] ?? '')),
+            ], array_filter($config['metaproperties'], 'is_array')), fn($row) => $row['metaproperty'] !== '' || $row['values'] !== ''));
         }
         // Files always have URLs: Bynder's CDN.
         $config['hasUrls'] = true;
@@ -183,6 +287,18 @@ class BynderFs extends Fs
         $rules[] = [['clientId', 'clientSecret'], 'required', 'when' => fn(self $fs) => $fs->authMethod === self::AUTH_OAUTH];
         $rules[] = [['token'], 'required', 'when' => fn(self $fs) => $fs->authMethod === self::AUTH_TOKEN];
         $rules[] = [['assetTypes'], 'required'];
+        $rules[] = [['imageUrls'], 'in', 'range' => [self::IMAGES_DAT, self::IMAGES_DERIVATIVES, self::IMAGES_CRAFT]];
+        $rules[] = [['imageDerivative'], 'required', 'when' => fn(self $fs) => $fs->imageUrls !== self::IMAGES_DAT];
+        $rules[] = [['metaproperties'], function(string $attribute) {
+            foreach ($this->metaproperties as $row) {
+                $name = trim((string)($row['metaproperty'] ?? ''));
+                $values = trim((string)($row['values'] ?? ''));
+                if (($name === '') !== ($values === '')) {
+                    $this->addError($attribute, Craft::t('bynder-assets', 'Each metaproperty filter needs a metaproperty and at least one option.'));
+                    return;
+                }
+            }
+        }];
         $rules[] = [['altOwner'], 'in', 'range' => [self::ALT_BYNDER, self::ALT_CRAFT, self::ALT_CRAFT_ONLY]];
         $rules[] = [['altSource'], 'in', 'range' => [self::ALT_FROM_DESCRIPTION, self::ALT_FROM_METAPROPERTY]];
         $rules[] = [['altMetaproperty'], 'required', 'when' => fn(self $fs) => $fs->altSource === self::ALT_FROM_METAPROPERTY && $fs->altOwner !== self::ALT_CRAFT_ONLY];
@@ -206,6 +322,7 @@ class BynderFs extends Fs
         return Craft::$app->getView()->renderTemplate('bynder-assets/_fs/settings', [
             'fs' => $this,
             'scopes' => self::SCOPES,
+            'metapropertyChoices' => $this->getMetapropertyChoices(),
             'typeOptions' => [
                 ['value' => 'image', 'label' => Craft::t('app', 'Image')],
                 ['value' => 'video', 'label' => Craft::t('app', 'Video')],
@@ -273,7 +390,23 @@ class BynderFs extends Fs
             'type' => implode(',', $this->assetTypes),
             'collectionId' => trim((string)App::parseEnv($this->collectionId)),
             'tags' => implode(',', array_filter(array_map('trim', explode(',', (string)App::parseEnv($this->tags))))),
-        ], fn($v) => $v !== '');
+        ], fn($v) => $v !== '') + $this->metapropertyQuery();
+    }
+
+    /**
+     * Bynder filters by metaproperty option with `property_<name>=<option>`;
+     * several options of one metaproperty are comma-separated.
+     *
+     * @return array<string,string>
+     */
+    private function metapropertyQuery(): array
+    {
+        $query = [];
+        foreach ($this->getMetapropertyFilters() as $name => $values) {
+            $query['property_' . $name] = implode(',', $values);
+        }
+
+        return $query;
     }
 
     public function getRootUrl(): ?string
@@ -326,7 +459,8 @@ class BynderFs extends Fs
      */
     public function getFileStream(string $uriPath)
     {
-        $url = $this->recordFor($uriPath)['url'] ?? null;
+        $row = $this->recordFor($uriPath);
+        $url = $row !== null ? $this->sourceUrl($row) : null;
         if (!is_string($url) || $url === '') {
             throw new FsException("“{$uriPath}” isn’t available from Bynder.");
         }
@@ -338,6 +472,35 @@ class BynderFs extends Fs
         }
 
         return $stream;
+    }
+
+    /**
+     * The URL of the file itself: for images the original (what Craft makes
+     * its own transforms from), via Bynder's download endpoint when it isn't
+     * public; else the URL the site uses.
+     *
+     * @param array<string,mixed> $row
+     */
+    public function sourceUrl(array $row): ?string
+    {
+        if (($row['type'] ?? null) === 'image') {
+            $original = \b10k\bynderassets\services\Records::dataOf($row)['original'] ?? null;
+            if (is_string($original) && $original !== '') {
+                return $original;
+            }
+            try {
+                $url = $this->getApi()->downloadUrl((string)$row['bynderId']);
+                if ($url !== null) {
+                    return $url;
+                }
+            } catch (\Throwable $e) {
+                Craft::warning("Couldn’t get the download URL of {$row['bynderId']}: {$e->getMessage()}", __METHOD__);
+            }
+        }
+
+        $url = $row['url'] ?? null;
+
+        return is_string($url) && $url !== '' ? $url : null;
     }
 
     public function read(string $path): string

@@ -3,7 +3,7 @@
 All notable changes to Bynder Assets are documented here. This project
 adheres to [Semantic Versioning](https://semver.org).
 
-## 1.0.0 - Unreleased
+## 1.0.0 - 2026-12-09
 
 ### Added
 
@@ -13,9 +13,13 @@ adheres to [Semantic Versioning](https://semver.org).
 - Installing creates a ready “Bynder” filesystem and volume that read their
   connection from `.env`; uninstalling removes Bynder volumes and filesystems.
 - Connect with an OAuth app (client credentials) or a permanent token.
-- Filters per volume: asset types, a collection, tags.
+- Filters per volume: asset types, a collection, tags, metaproperty options.
+- New volumes and changed filters sync on their own, also after a deploy.
 - Bynder collections as sources under the volume.
-- URLs and transforms through Bynder's Dynamic Asset Transformations.
+- URLs and transforms through Bynder's Dynamic Asset Transformations; crops
+  follow the focus point set in Bynder.
+- For portals without DAT: Bynder's fixed derivatives (picked by transform
+  handle), or Craft's own transforms from the original.
 - Alternative text from Bynder (description or a metaproperty), read-only in
   Craft, or written in Craft with Bynder filling empty ones.
 - Asset usage reported to Bynder's Asset Tracker.
@@ -26,5 +30,9 @@ adheres to [Semantic Versioning](https://semver.org).
 - Bynder's title is read-only in Craft, like alternative text when Bynder owns it.
 - The asset sidebar shows Bynder's data: a link to the asset in Bynder, tags,
   copyright, metaproperties, limited use and when it was synced.
+- Bynder's description, tags, copyright and metaproperties under the asset's
+  fields; the **Bynder details** UI element places them elsewhere in the layout.
+- Bynder assets with nothing to edit in Craft open read-only.
+- Bynder tags and metaproperties as filters in the Assets index and asset conditions.
 - **Utilities → Bynder**: connection status, sync, webhook URL and log.
 - `php craft bynder-assets/sync` for scheduled syncs.

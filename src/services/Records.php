@@ -17,6 +17,12 @@ class Records extends Component
 {
     public const TABLE = '{{%bynderassets_assets}}';
 
+    /** One row per metaproperty value (and tag) of an asset, for filtering. */
+    public const VALUES_TABLE = '{{%bynderassets_values}}';
+
+    /** The name tags go under in the values table: no metaproperty can have it. */
+    public const TAGS = ':tags';
+
     /** @var array<int,array<string,mixed>|false> Rows by Craft asset ID, for this request. */
     private array $byAssetId = [];
 
@@ -92,6 +98,23 @@ class Records extends Component
     }
 
     /**
+     * The focus point Bynder had at the last sync, as fractions; null when
+     * none is set (or the image's middle).
+     *
+     * @param array<string,mixed>|null $row
+     * @return array{x:float,y:float}|null
+     */
+    public static function focalPointOf(?array $row): ?array
+    {
+        $point = self::dataOf($row)['focalPoint'] ?? null;
+        if (!is_array($point) || !is_numeric($point['x'] ?? null) || !is_numeric($point['y'] ?? null)) {
+            return null;
+        }
+
+        return ['x' => (float)$point['x'], 'y' => (float)$point['y']];
+    }
+
+    /**
      * Loads the rows for many assets at once, so a page full of Bynder
      * images costs one query instead of one per image.
      *
@@ -151,12 +174,71 @@ class Records extends Component
                 'title' => $media->name,
                 'description' => $media->description,
                 'properties' => $media->properties,
+                'propertyValues' => $media->propertyValues,
+                'focalPoint' => $media->hasFocalPoint() ? $media->focalPoint : null,
             ],
             'dateSynced' => Db::prepareDateForDb(new \DateTime()),
         ];
 
         Db::upsert(self::TABLE, ['assetId' => $assetId] + $values, $values);
         unset($this->byAssetId[$assetId]);
+
+        $rows = [];
+        foreach ([self::TAGS => $media->tags] + $media->propertyValues as $name => $list) {
+            foreach (array_unique($list) as $value) {
+                $rows[] = [$assetId, mb_substr((string)$name, 0, 255), mb_substr((string)$value, 0, 255)];
+            }
+        }
+        Db::delete(self::VALUES_TABLE, ['assetId' => $assetId]);
+        if ($rows !== []) {
+            Db::batchInsert(self::VALUES_TABLE, ['assetId', 'name', 'value'], $rows);
+        }
+    }
+
+    /**
+     * The metaproperties Bynder assets have values for, by name (`Usage_Rights`).
+     *
+     * @return string[]
+     */
+    public function valueNames(): array
+    {
+        return array_map('strval', (new Query())
+            ->select(['name'])
+            ->distinct()
+            ->from(self::VALUES_TABLE)
+            ->where(['not', ['name' => self::TAGS]])
+            ->orderBy(['name' => SORT_ASC])
+            ->column());
+    }
+
+    /**
+     * The values Bynder assets have for a metaproperty (or `TAGS`).
+     *
+     * @return string[]
+     */
+    public function valuesOf(string $name): array
+    {
+        return array_map('strval', (new Query())
+            ->select(['value'])
+            ->distinct()
+            ->from(self::VALUES_TABLE)
+            ->where(['name' => $name])
+            ->orderBy(['value' => SORT_ASC])
+            ->column());
+    }
+
+    /**
+     * A subquery of the asset IDs with any of these values.
+     *
+     * @param string[] $values
+     * @return Query<int,array<string,mixed>>
+     */
+    public function assetIdsWith(string $name, array $values): Query
+    {
+        return (new Query())
+            ->select(['assetId'])
+            ->from(self::VALUES_TABLE)
+            ->where(['name' => $name, 'value' => $values]);
     }
 
     public function countForVolume(int $volumeId): int

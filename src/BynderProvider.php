@@ -134,9 +134,14 @@ final class BynderProvider implements ProviderInterface
 
         $params = [];
 
-        $operation = $this->operation($asset, $transform);
+        $focalPoint = self::focalPoint($asset);
+        $operation = $this->operation($asset, $transform, $focalPoint !== null);
         if ($operation !== null) {
             $params[] = 'io=' . $operation;
+            // Crops follow the focus point, as Craft's own transforms do.
+            if ($focalPoint !== null && preg_match('/^transform:(fill|crop),/', $operation) === 1) {
+                $params[] = 'focuspoint=' . self::fraction($focalPoint['x']) . ',' . self::fraction($focalPoint['y']);
+            }
         }
         if ($transform->format !== null) {
             $params[] = 'format=' . $transform->format;
@@ -156,7 +161,7 @@ final class BynderProvider implements ProviderInterface
     /**
      * The `io=transform:…` value, or null when no resize is asked for.
      */
-    private function operation(Asset $asset, Transform $transform): ?string
+    private function operation(Asset $asset, Transform $transform, bool $hasFocalPoint = false): ?string
     {
         // DAT requires sizes smaller than the derivative; never ask for more than the original.
         $width = $transform->width;
@@ -198,11 +203,32 @@ final class BynderProvider implements ProviderInterface
         if ($height !== null) {
             $parts[] = 'height:' . $height;
         }
-        if (in_array($mode, [Transform::MODE_FILL, Transform::MODE_CROP], true)) {
+        // With a focus point, that decides what stays in the crop.
+        if (!$hasFocalPoint && in_array($mode, [Transform::MODE_FILL, Transform::MODE_CROP], true)) {
             $parts[] = 'gravity:' . self::GRAVITY[$transform->position];
         }
 
         return implode(',', $parts);
+    }
+
+    /**
+     * The asset's focus point (`data.focalPoint`, fractions), when set.
+     *
+     * @return array{x:float,y:float}|null
+     */
+    private static function focalPoint(Asset $asset): ?array
+    {
+        $point = $asset->data('focalPoint');
+        if (!is_array($point) || !is_numeric($point['x'] ?? null) || !is_numeric($point['y'] ?? null)) {
+            return null;
+        }
+
+        return ['x' => (float)$point['x'], 'y' => (float)$point['y']];
+    }
+
+    private static function fraction(float $value): string
+    {
+        return rtrim(rtrim(number_format(max(0, min(1, $value)), 4, '.', ''), '0'), '.') ?: '0';
     }
 
     private function cap(?int $requested, ?int $original): ?int

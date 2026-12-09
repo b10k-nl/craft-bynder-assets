@@ -3,6 +3,7 @@
 namespace b10k\bynderassets\services;
 
 use b10k\bynderassets\fieldlayoutelements\BynderAltField;
+use b10k\bynderassets\fieldlayoutelements\BynderDetails;
 use b10k\bynderassets\fieldlayoutelements\BynderTitleField;
 use b10k\bynderassets\fs\BynderFs;
 use b10k\bynderassets\Plugin;
@@ -13,6 +14,7 @@ use craft\elements\actions\MoveAssets;
 use craft\elements\actions\RenameFile;
 use craft\elements\actions\ReplaceFile;
 use craft\elements\Asset;
+use craft\events\AuthorizationCheckEvent;
 use craft\events\CreateFieldLayoutFormEvent;
 use craft\events\DefineMenuItemsEvent;
 use craft\events\ModelEvent;
@@ -23,6 +25,7 @@ use craft\fieldlayoutelements\CustomField;
 use craft\fields\Assets as AssetsField;
 use craft\events\RegisterElementActionsEvent;
 use craft\events\RegisterElementSourcesEvent;
+use craft\helpers\StringHelper;
 use craft\models\Volume;
 use yii\base\Component;
 use yii\base\Event;
@@ -175,6 +178,7 @@ class Guard extends Component
             return;
         }
         $lockAlt = $this->bynderOwnsAlt($asset);
+        $hasDetails = false;
 
         $tabs = [];
         foreach ($event->tabs as $tab) {
@@ -189,6 +193,9 @@ class Guard extends Component
                     $swapped = true;
                 }
             }
+            foreach ($elements as $element) {
+                $hasDetails = $hasDetails || $element instanceof BynderDetails;
+            }
             if ($swapped) {
                 // A copy, so the saved field layout is left alone.
                 $tab = clone $tab;
@@ -196,7 +203,49 @@ class Guard extends Component
             }
             $tabs[] = $tab;
         }
+
+        // Bynder's details always show; where, is up to the layout.
+        if (!$hasDetails && isset($tabs[0])) {
+            $tab = clone $tabs[0];
+            $tab->setElements([...$tab->getElements(), new BynderDetails(['uid' => StringHelper::UUID()])]);
+            $tabs[0] = $tab;
+        }
         $event->tabs = $tabs;
+    }
+
+    /**
+     * Bynder assets with nothing to edit in Craft open read-only, without a
+     * Save button: no custom fields, and alternative text owned by Bynder.
+     */
+    public function handleAuthorizeSave(AuthorizationCheckEvent $event): void
+    {
+        $asset = $event->element;
+        if (!$asset instanceof Asset || !$asset->id || !$this->isBynderVolume($asset->getVolumeId() ? $asset->getVolume() : null)) {
+            return;
+        }
+        if (!$this->hasEditableContent($asset)) {
+            $event->authorized = false;
+        }
+    }
+
+    private function hasEditableContent(Asset $asset): bool
+    {
+        $layout = $asset->getFieldLayout();
+        if ($layout === null) {
+            return false;
+        }
+        foreach ($layout->getTabs() as $tab) {
+            foreach ($tab->getElements() as $element) {
+                if ($element instanceof CustomField) {
+                    return true;
+                }
+                if ($element instanceof AltField && !$this->bynderOwnsAlt($asset)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -214,9 +263,19 @@ class Guard extends Component
             return;
         }
 
+        // Files live in Bynder: no renaming or moving them from Craft.
+        $asset->newFilename = null;
+        $asset->newFolderId = null;
+        $asset->newLocation = null;
+
         $title = Records::dataOf($row)['title'] ?? null;
         if (is_string($title) && $title !== '') {
             $asset->title = $title;
+        }
+
+        // The focus point is set in Bynder too.
+        if ($asset->kind === Asset::KIND_IMAGE && array_key_exists('focalPoint', Records::dataOf($row))) {
+            $asset->setFocalPoint(Records::focalPointOf($row));
         }
 
         $alt = $this->bynderOwnsAlt($asset) ? Records::bynderAltOf($row) : false;

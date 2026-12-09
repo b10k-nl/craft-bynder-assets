@@ -5,10 +5,12 @@ namespace b10k\bynderassets\services;
 use b10k\bynderassets\api\BynderApi;
 use b10k\bynderassets\api\BynderMedia;
 use b10k\bynderassets\fs\BynderFs;
+use b10k\bynderassets\jobs\SyncJob;
 use b10k\bynderassets\Plugin;
 use Craft;
 use craft\elements\Asset;
 use craft\helpers\Assets as AssetsHelper;
+use craft\helpers\Queue;
 use craft\models\Volume;
 use craft\models\VolumeFolder;
 use DateTime;
@@ -103,8 +105,62 @@ class Sync extends Component
 
         $this->rememberResult($volume, $result);
         $this->rememberStatus($volume, true);
+        Craft::$app->getCache()->set($this->signatureKey($volume), $this->signature($fs), 0);
 
         return $result;
+    }
+
+    /**
+     * Queues a sync of every Bynder volume whose filters (or alt text
+     * settings) changed since its last sync: after the filesystem or volume
+     * is saved, and after project config changes are applied on deploy.
+     *
+     * @return int How many syncs were queued.
+     */
+    public function syncChangedVolumes(?BynderFs $only = null): int
+    {
+        $queued = 0;
+        foreach ($this->getBynderVolumes() as $volume) {
+            $fs = $volume->getFs();
+            if (!$fs instanceof BynderFs || ($only !== null && $fs->handle !== $only->handle)) {
+                continue;
+            }
+            // The saved filesystem has the new settings; the volume may still hold the old object.
+            $fs = $only ?? $fs;
+            if ($fs->getPortalDomain() === '' || $fs->missingEnvVars() !== []) {
+                continue;
+            }
+            $cache = Craft::$app->getCache();
+            $signature = $this->signature($fs);
+            if ($cache->get($this->signatureKey($volume)) === $signature) {
+                continue;
+            }
+            // Remembered now, so the same change doesn't queue twice before the sync runs.
+            $cache->set($this->signatureKey($volume), $signature, 0);
+            Queue::push(new SyncJob(['volumeId' => (int)$volume->id]));
+            $queued++;
+        }
+
+        return $queued;
+    }
+
+    /**
+     * What decides which assets a volume has and what they hold.
+     */
+    private function signature(BynderFs $fs): string
+    {
+        return md5((string)json_encode([
+            $fs->getPortalDomain(),
+            $fs->getMediaQuery(),
+            $fs->altOwner,
+            $fs->altSource,
+            (string)\craft\helpers\App::parseEnv($fs->altMetaproperty),
+        ]));
+    }
+
+    private function signatureKey(Volume $volume): string
+    {
+        return 'bynder-assets:synced-filters:' . $volume->uid;
     }
 
     /**
@@ -273,8 +329,13 @@ class Sync extends Component
 
         $alt = $fs->bynderAlt($media);
         // Rows from before alt text and metaproperties were kept: refresh them once.
+        $focalPoint = $media->hasFocalPoint() ? $media->focalPoint : null;
         $altInSync = Records::bynderAltOf($row) !== false
             && array_key_exists('properties', Records::dataOf($row))
+            // The focus point changes without touching the asset's modified date.
+            && array_key_exists('focalPoint', Records::dataOf($row))
+            && array_key_exists('propertyValues', Records::dataOf($row))
+            && Records::focalPointOf($row) == $focalPoint
             && (!$fs->isAltManagedInBynder() || ($asset && (string)$asset->alt === (string)$alt));
 
         if ($asset && $row && $altInSync && (int)($row['dateModified'] ?? 0) === (int)$media->dateModified && $row['url'] === $media->url()) {
@@ -311,6 +372,8 @@ class Sync extends Component
         if ($asset->kind === Asset::KIND_IMAGE) {
             $asset->setWidth($media->width);
             $asset->setHeight($media->height);
+            // Craft's own transforms crop around it, like Bynder's do.
+            $asset->setFocalPoint($focalPoint);
         }
         if ($media->dateModified !== null) {
             $asset->dateModified = (new DateTime())->setTimestamp($media->dateModified);

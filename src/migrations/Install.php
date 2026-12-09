@@ -17,12 +17,14 @@ class Install extends Migration
         self::createUsageTable($this);
         self::createCollectionTables($this);
         self::createWebhookTopicsTable($this);
+        self::createValuesTable($this);
 
         return true;
     }
 
     public function safeDown(): bool
     {
+        $this->dropTableIfExists(Records::VALUES_TABLE);
         $this->dropTableIfExists(Webhooks::TOPICS_TABLE);
         $this->dropTableIfExists(Collections::ASSETS_TABLE);
         $this->dropTableIfExists(Collections::TABLE);
@@ -142,5 +144,22 @@ class Install extends Migration
             'uid' => $m->uid(),
         ]);
         $m->createIndex(null, Webhooks::TOPICS_TABLE, ['topicArn'], true);
+    }
+
+    public static function createValuesTable(Migration $m): void
+    {
+        if ($m->db->tableExists(Records::VALUES_TABLE)) {
+            return;
+        }
+
+        $m->createTable(Records::VALUES_TABLE, [
+            'id' => $m->primaryKey(),
+            'assetId' => $m->integer()->notNull(),
+            'name' => $m->string(255)->notNull(),
+            'value' => $m->string(255)->notNull(),
+        ]);
+        $m->createIndex(null, Records::VALUES_TABLE, ['name', 'value'], false);
+        $m->createIndex(null, Records::VALUES_TABLE, ['assetId'], false);
+        $m->addForeignKey(null, Records::VALUES_TABLE, ['assetId'], Table::ASSETS, ['id'], 'CASCADE');
     }
 }

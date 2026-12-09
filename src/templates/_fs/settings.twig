@@ -101,12 +101,182 @@
     suggestEnvVars: true,
 }) }}
 
+{% if metapropertyChoices is not null %}
+{% embed '_includes/forms/field' with {
+    label: 'Metaproperties'|t('bynder-assets'),
+    instructions: 'Only assets with these metaproperty options. An asset must match every row, and any option ticked within a row.'|t('bynder-assets'),
+    id: 'bynder-metaproperties',
+    errors: fs.getErrors('metaproperties'),
+} %}
+    {% block input %}
+        <input type="hidden" id="bynder-metaproperties-name" name="metaproperties" value="">
+        <div id="bynder-metaproperties-rows" class="flex flex-col" style="align-items: stretch; gap: 8px;"></div>
+        <button type="button" id="bynder-metaproperties-add" class="btn dashed add icon" style="margin-top: 8px;">{{ 'Add a filter'|t('bynder-assets') }}</button>
+    {% endblock %}
+{% endembed %}
+
+{% js %}
+(() => {
+    const choices = {{ metapropertyChoices|json_encode|raw }};
+    const saved = {{ fs.metaproperties|json_encode|raw }};
+    const t = {
+        choose: {{ 'Choose a metaproperty'|t('bynder-assets')|json_encode|raw }},
+        remove: {{ 'Remove'|t('app')|json_encode|raw }},
+        unknown: {{ '{name} (not in Bynder)'|t('bynder-assets')|json_encode|raw }},
+    };
+    const base = document.getElementById({{ 'bynder-metaproperties-name'|namespaceInputId|json_encode|raw }});
+    const box = document.getElementById({{ 'bynder-metaproperties-rows'|namespaceInputId|json_encode|raw }});
+    const add = document.getElementById({{ 'bynder-metaproperties-add'|namespaceInputId|json_encode|raw }});
+    if (!base || !box || !add) {
+        return;
+    }
+    const prefix = base.name;
+    const norm = (v) => String(v || '').trim().replace(/^property_/, '').replace(/ /g, '_').toLowerCase();
+    const find = (name) => choices.find((c) => norm(c.name) === norm(name) || norm(c.label) === norm(name));
+    let counter = 0;
+
+    const el = (tag, attrs = {}, text = null) => {
+        const node = document.createElement(tag);
+        Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v));
+        if (text !== null) {
+            node.textContent = text;
+        }
+        return node;
+    };
+
+    const addRow = (row = {}) => {
+        const i = counter++;
+        const wrap = el('div', {class: 'flex', style: 'align-items: flex-start; gap: 8px;'});
+        const selectWrap = el('div', {class: 'select'});
+        const select = el('select', {name: `${prefix}[${i}][metaproperty]`});
+        select.append(el('option', {value: ''}, t.choose));
+        let current = row.metaproperty ? find(row.metaproperty) : null;
+        choices.forEach((c) => {
+            const option = el('option', {value: c.name}, c.label);
+            if (current && current.name === c.name) {
+                option.selected = true;
+            }
+            select.append(option);
+        });
+        if (row.metaproperty && !current) {
+            const option = el('option', {value: row.metaproperty}, t.unknown.replace('{name}', row.metaproperty));
+            option.selected = true;
+            select.append(option);
+        }
+        selectWrap.append(select);
+
+        const options = el('div', {style: 'flex: 1; max-height: 200px; overflow: auto; padding: 6px 10px; border: 1px solid var(--hairline-color, #e3e5e8); border-radius: var(--small-border-radius, 4px);'});
+        const ticked = String(row.values || '').split(',').map(norm).filter(Boolean);
+        const renderOptions = () => {
+            options.innerHTML = '';
+            const c = find(select.value);
+            options.classList.toggle('hidden', !c);
+            if (!c) {
+                return;
+            }
+            c.options.forEach((o, j) => {
+                const id = `${base.id}-${i}-${j}`;
+                const line = el('div', {style: 'margin: 2px 0;'});
+                const input = el('input', {type: 'checkbox', class: 'checkbox', id, name: `${prefix}[${i}][values][]`, value: o.name});
+                input.checked = ticked.includes(norm(o.name)) || ticked.includes(norm(o.label));
+                line.append(input, el('label', {for: id}, o.label));
+                options.append(line);
+            });
+        };
+        select.addEventListener('change', () => {
+            ticked.length = 0;
+            renderOptions();
+        });
+        renderOptions();
+
+        const remove = el('button', {type: 'button', class: 'delete icon', title: t.remove, 'aria-label': t.remove});
+        remove.addEventListener('click', () => wrap.remove());
+
+        wrap.append(selectWrap, options, remove);
+        box.append(wrap);
+    };
+
+    (saved || []).forEach((row) => addRow(row));
+    add.addEventListener('click', () => addRow());
+})();
+{% endjs %}
+{% else %}
+{{ forms.editableTableField({
+    label: 'Metaproperties'|t('bynder-assets'),
+    instructions: 'Only assets with these metaproperty options, e.g. Country: `Netherlands, Belgium`. An asset must match every row, and any option within a row. Use the names from Bynder (Settings → Taxonomy → Metaproperties).'|t('bynder-assets'),
+    id: 'metaproperties',
+    name: 'metaproperties',
+    cols: {
+        metaproperty: {
+            heading: 'Metaproperty'|t('bynder-assets'),
+            type: 'singleline',
+            placeholder: 'Country',
+            code: true,
+        },
+        values: {
+            heading: 'Options'|t('bynder-assets'),
+            type: 'singleline',
+            placeholder: 'Netherlands, Belgium',
+        },
+    },
+    rows: fs.metaproperties,
+    allowAdd: true,
+    allowDelete: true,
+    allowReorder: true,
+    addRowLabel: 'Add a filter'|t('bynder-assets'),
+    errors: fs.getErrors('metaproperties'),
+}) }}
+<p class="light">{{ 'Connect to Bynder and save to choose metaproperties from a list.'|t('bynder-assets') }}</p>
+{% endif %}
+
 {{ forms.lightswitchField({
     label: 'Show collections'|t('bynder-assets'),
     instructions: 'List Bynder collections under the volume in the Assets index and asset pickers. An asset in several collections shows in each. Not used when the volume is limited to one collection.'|t('bynder-assets'),
     id: 'showCollections',
     name: 'showCollections',
     on: fs.showCollections,
+}) }}
+
+<hr>
+
+<h3>{{ 'Images'|t('bynder-assets') }}</h3>
+
+{{ forms.selectField({
+    label: 'Image URLs and transforms'|t('bynder-assets'),
+    instructions: 'How `asset.url`, `getUrl({ width: 800 })` and `getSrcset()` are made.'|t('bynder-assets'),
+    id: 'imageUrls',
+    name: 'imageUrls',
+    value: fs.imageUrls,
+    options: [
+        { value: 'dat', label: 'Bynder DAT — any size, made and cached by Bynder (recommended)'|t('bynder-assets') },
+        { value: 'derivatives', label: 'Bynder derivatives — fixed sizes set up in Bynder'|t('bynder-assets') },
+        { value: 'craft', label: 'Craft — Craft makes transforms from the original'|t('bynder-assets') },
+    ],
+    toggle: true,
+    targetPrefix: 'bynder-images-',
+}) }}
+
+<div id="bynder-images-dat"{% if fs.imageUrls != 'dat' %} class="hidden"{% endif %}>
+    <p class="light">{{ 'Needs Dynamic Asset Transformation in your Bynder portal. Assets Bynder gives no DAT URL fall back to the derivative below.'|t('bynder-assets') }}</p>
+</div>
+
+<div id="bynder-images-derivatives"{% if fs.imageUrls != 'derivatives' %} class="hidden"{% endif %}>
+    <p class="light">{{ 'A named Craft transform whose handle matches a Bynder derivative uses that derivative, e.g. `asset.getUrl(\'hero\')` and a `hero` derivative. Everything else gets the derivative below, so `getSrcset()` gives every screen the same file: for responsive images without DAT, choose Craft.'|t('bynder-assets') }}</p>
+</div>
+
+<div id="bynder-images-craft"{% if fs.imageUrls != 'craft' %} class="hidden"{% endif %}>
+    <p class="light">{{ 'Craft downloads the original from Bynder and stores its transforms in the volume’s Transform Filesystem — set one on the volume, e.g. a local folder. Without it, the derivative below is used.'|t('bynder-assets') }}</p>
+</div>
+
+{{ forms.autosuggestField({
+    label: 'Derivative'|t('bynder-assets'),
+    instructions: 'The Bynder derivative for image URLs when DAT isn’t used, e.g. `webimage`. Custom derivatives work too.'|t('bynder-assets'),
+    id: 'imageDerivative',
+    name: 'imageDerivative',
+    value: fs.imageDerivative,
+    code: true,
+    placeholder: 'webimage',
+    errors: fs.getErrors('imageDerivative'),
 }) }}
 
 <hr>

@@ -130,7 +130,7 @@ class BynderApi
             ...$query,
             'page' => $page,
             'limit' => min(self::MAX_LIMIT, max(1, $limit)),
-        ], fn($v) => $v !== null && $v !== ''));
+        ], fn($v) => $v !== ''));
 
         return array_values(array_filter(array_map(
             fn($item) => is_array($item) ? BynderMedia::fromApi($item) : null,
@@ -212,6 +212,60 @@ class BynderApi
     }
 
     /**
+     * The portal's metaproperties that have options, with their options:
+     * what an asset can be filtered by.
+     *
+     * @see https://api.bynder.com/reference/get_api-v4-metaproperties
+     * @return array<int,array{name:string, label:string, options:array<int,array{name:string, label:string}>}>
+     */
+    public function metaproperties(): array
+    {
+        return self::parseMetaproperties($this->get('api/v4/metaproperties/', ['options' => 1]));
+    }
+
+    /**
+     * @param array<mixed> $items `/api/v4/metaproperties/`: metaproperties by name.
+     * @return array<int,array{name:string, label:string, options:array<int,array{name:string, label:string}>}>
+     */
+    public static function parseMetaproperties(array $items): array
+    {
+        $result = [];
+        foreach ($items as $item) {
+            if (!is_array($item) || !is_string($item['name'] ?? null) || $item['name'] === '') {
+                continue;
+            }
+            $options = [];
+            foreach ((array)($item['options'] ?? []) as $option) {
+                if (is_array($option) && is_string($option['name'] ?? null) && $option['name'] !== '') {
+                    $options[] = ['name' => $option['name'], 'label' => self::label($option, $option['name'])];
+                }
+            }
+            if ($options === []) {
+                continue;
+            }
+            usort($options, fn($a, $b) => strnatcasecmp($a['label'], $b['label']));
+            $result[] = ['name' => $item['name'], 'label' => self::label($item, $item['name']), 'options' => $options];
+        }
+        usort($result, fn($a, $b) => strnatcasecmp($a['label'], $b['label']));
+
+        return $result;
+    }
+
+    /**
+     * @param array<mixed> $item
+     */
+    private static function label(array $item, string $fallback): string
+    {
+        foreach (['label', 'displayLabel'] as $key) {
+            if (is_string($item[$key] ?? null) && trim($item[$key]) !== '') {
+                return trim($item[$key]);
+            }
+        }
+
+        return $fallback;
+    }
+
+    /**
      * The IDs of the assets in a collection.
      *
      * @see https://api.bynder.com/reference/get_api-v4-collections-id-media
@@ -260,6 +314,17 @@ class BynderApi
         $first = array_is_list($items) ? ($items[0] ?? null) : null;
 
         return is_array($first) ? $first : null;
+    }
+
+    /**
+     * A short-lived URL to download an asset's original file, public or not.
+     */
+    public function downloadUrl(string $id): ?string
+    {
+        $data = $this->get('api/v4/media/' . rawurlencode($id) . '/download/');
+        $url = $data['s3_file'] ?? null;
+
+        return is_string($url) && str_starts_with($url, 'https://') ? $url : null;
     }
 
     /**
