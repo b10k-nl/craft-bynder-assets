@@ -109,7 +109,7 @@
     <h2>{{ 'Webhook'|t('bynder-assets') }}</h2>
     {{ forms.copytextField({
         label: 'Webhook URL'|t('bynder-assets'),
-        instructions: 'Paste this into Bynder: Settings → Portal Settings → Webhooks → Configure New, protocol HTTPS. Pick the asset events: create, updated, meta_updated, archived, deleted.'|t('bynder-assets'),
+        instructions: 'Paste this into Bynder: Settings → Portal Settings → Webhooks → Configure New, protocol HTTPS. Pick the asset events: create, updated, meta_updated, archived, deleted, and dat.focal_point.changed.'|t('bynder-assets'),
         id: 'bynder-webhook-url',
         value: webhookUrl,
     }) }}

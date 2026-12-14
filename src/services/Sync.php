@@ -327,6 +327,7 @@ class Sync extends Component
             }
         }
 
+        $media = $this->withFocalPoint($fs, $media, $row);
         $alt = $fs->bynderAlt($media);
         // Rows from before alt text and metaproperties were kept: refresh them once.
         $focalPoint = $media->hasFocalPoint() ? $media->focalPoint : null;
@@ -387,6 +388,29 @@ class Sync extends Component
         $records->save((int)$asset->id, (int)$volume->id, $fs, $media, $asset->getFilename());
         Plugin::getInstance()->getChanges()->note((int)$asset->id);
         $isNew ? $result->created++ : $result->updated++;
+    }
+
+    /**
+     * Adds the focus point to an image, which Bynder's media list leaves out:
+     * one request to the single-asset endpoint. If that fails, the focus
+     * point from the last sync is kept.
+     *
+     * @param array<string,mixed>|null $row
+     */
+    private function withFocalPoint(BynderFs $fs, BynderMedia $media, ?array $row): BynderMedia
+    {
+        if ($media->type !== 'image' || $media->focalPoint !== null) {
+            return $media;
+        }
+
+        try {
+            $point = $fs->getApi()->focalPoint($media->id, $media->width, $media->height);
+        } catch (Throwable $e) {
+            Craft::warning("Focus point of {$media->id}: {$e->getMessage()}", __METHOD__);
+            $point = Records::focalPointOf($row);
+        }
+
+        return $media->withFocalPoint($point);
     }
 
     /**

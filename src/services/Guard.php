@@ -27,8 +27,10 @@ use craft\events\RegisterElementActionsEvent;
 use craft\events\RegisterElementSourcesEvent;
 use craft\helpers\StringHelper;
 use craft\models\Volume;
+use yii\base\ActionEvent;
 use yii\base\Component;
 use yii\base\Event;
+use yii\web\ForbiddenHttpException;
 
 /**
  * Hides what doesn't apply to a Bynder volume — uploading, replacing,
@@ -50,6 +52,9 @@ class Guard extends Component
 
     /** Action menu items on the asset edit page, by ID prefix. */
     private const FILE_MENU_ITEMS = ['action-replace-', 'action-image-edit-'];
+
+    /** Image editor actions of Craft's AssetsController. */
+    private const IMAGE_EDITOR_ACTIONS = ['image-editor', 'save-image'];
 
     public function handleSources(RegisterElementSourcesEvent $event): void
     {
@@ -86,6 +91,30 @@ class Guard extends Component
 
             return true;
         }));
+    }
+
+    /**
+     * Refuses Craft's image editor for Bynder assets, however it was opened.
+     *
+     * @throws ForbiddenHttpException
+     */
+    public function handleBeforeAssetsAction(ActionEvent $event): void
+    {
+        if (!in_array($event->action->id, self::IMAGE_EDITOR_ACTIONS, true)) {
+            return;
+        }
+
+        $request = Craft::$app->getRequest();
+        $assetId = $request->getBodyParam('assetId') ?? $request->getQueryParam('assetId');
+        $asset = is_numeric($assetId) ? Craft::$app->getAssets()->getAssetById((int)$assetId) : null;
+        if ($asset && $this->isBynderAsset($asset)) {
+            throw new ForbiddenHttpException(Craft::t('bynder-assets', 'This image is managed in Bynder. Edit the image or its focus point there.'));
+        }
+    }
+
+    private function isBynderAsset(Asset $asset): bool
+    {
+        return $this->isBynderVolume($asset->getVolumeId() ? $asset->getVolume() : null);
     }
 
     /**

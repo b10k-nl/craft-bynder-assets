@@ -142,7 +142,10 @@ final class SnsMessage
             $message['media_id'] ?? null,
             $message['mediaId'] ?? null,
             $message['asset_id'] ?? null,
+            // dat.focal_point.changed names the asset rather than the media.
+            $message['assetId'] ?? null,
             is_array($message['media'] ?? null) ? ($message['media']['id'] ?? null) : null,
+            is_array($message['asset'] ?? null) ? ($message['asset']['id'] ?? null) : null,
         ];
 
         return array_values(array_unique(array_filter(

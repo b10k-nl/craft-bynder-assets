@@ -317,6 +317,19 @@ class BynderApi
     }
 
     /**
+     * An image's focus point, as fractions; null when it has none. Only the
+     * single-asset endpoint returns it (`activeOriginalFocusPoint`).
+     *
+     * @return array{x:float,y:float}|null
+     */
+    public function focalPoint(string $id, ?int $width, ?int $height): ?array
+    {
+        $item = $this->get('api/v4/media/' . rawurlencode($id) . '/');
+
+        return BynderMedia::focalPoint($item, $width, $height);
+    }
+
+    /**
      * A short-lived URL to download an asset's original file, public or not.
      */
     public function downloadUrl(string $id): ?string

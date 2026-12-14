@@ -44,6 +44,8 @@ use craft\helpers\UrlHelper;
 use craft\services\ProjectConfig;
 use craft\services\Utilities;
 use craft\services\Volumes;
+use craft\controllers\AssetsController;
+use craft\web\Controller;
 use craft\web\View;
 use yii\base\Event;
 
@@ -177,6 +179,7 @@ class Plugin extends BasePlugin
         Event::on(Asset::class, Element::EVENT_REGISTER_SOURCES, [$guard, 'handleSources']);
         Event::on(Asset::class, Element::EVENT_REGISTER_ACTIONS, [$guard, 'handleActions']);
         Event::on(Asset::class, Element::EVENT_DEFINE_ACTION_MENU_ITEMS, [$guard, 'handleActionMenuItems']);
+        Event::on(AssetsController::class, Controller::EVENT_BEFORE_ACTION, [$guard, 'handleBeforeAssetsAction']);
         Event::on(FieldLayout::class, FieldLayout::EVENT_CREATE_FORM, [$guard, 'handleCreateForm']);
         Event::on(Asset::class, Element::EVENT_BEFORE_SAVE, [$guard, 'handleBeforeSave']);
         Event::on(Elements::class, Elements::EVENT_AUTHORIZE_SAVE, [$guard, 'handleAuthorizeSave']);

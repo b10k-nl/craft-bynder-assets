@@ -46,6 +46,22 @@ final class FeedbackTest extends TestCase
         self::assertNull($this->media(['activeOriginalFocusPoint' => ['x' => 9000, 'y' => 10]])->focalPoint);
     }
 
+    public function testFocalPointFromSingleAssetEndpoint(): void
+    {
+        // The media list has no focus point; the single-asset endpoint gives it, in pixels, decimals allowed.
+        $listed = $this->media(['tags' => ['hero']]);
+        self::assertNull($listed->focalPoint);
+
+        $point = BynderMedia::focalPoint(['activeOriginalFocusPoint' => ['y' => 500.5, 'x' => 1000]], $listed->width, $listed->height);
+        $media = $listed->withFocalPoint($point);
+
+        self::assertSame(['x' => 0.25, 'y' => 0.2503], $media->focalPoint);
+        self::assertTrue($media->hasFocalPoint());
+        self::assertSame(['hero'], $media->tags);
+        self::assertSame($listed->id, $media->id);
+        self::assertSame(4000, $media->width);
+    }
+
     public function testFocalPointKeptInRecord(): void
     {
         self::assertSame(['x' => 0.25, 'y' => 0.5], Records::focalPointOf(['data' => json_encode(['focalPoint' => ['x' => 0.25, 'y' => 0.5]])]));

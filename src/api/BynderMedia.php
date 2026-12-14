@@ -129,7 +129,7 @@ final class BynderMedia
      * @param array<string,mixed> $item
      * @return array{x:float,y:float}|null
      */
-    private static function focalPoint(array $item, ?int $width, ?int $height): ?array
+    public static function focalPoint(array $item, ?int $width, ?int $height): ?array
     {
         $point = $item['activeOriginalFocusPoint'] ?? $item['focusPoint'] ?? $item['focalPoint'] ?? null;
         if (!is_array($point) || !is_numeric($point['x'] ?? null) || !is_numeric($point['y'] ?? null)) {
@@ -150,6 +150,38 @@ final class BynderMedia
         }
 
         return ['x' => round($x, 4), 'y' => round($y, 4)];
+    }
+
+    /**
+     * The same asset with another focus point. Bynder's media list leaves the
+     * focus point out; only the single-asset endpoint gives it.
+     *
+     * @param array{x:float,y:float}|null $focalPoint
+     */
+    public function withFocalPoint(?array $focalPoint): self
+    {
+        return new self(
+            id: $this->id,
+            name: $this->name,
+            type: $this->type,
+            extension: $this->extension,
+            width: $this->width,
+            height: $this->height,
+            fileSize: $this->fileSize,
+            dateModified: $this->dateModified,
+            description: $this->description,
+            copyright: $this->copyright,
+            tags: $this->tags,
+            isPublic: $this->isPublic,
+            limited: $this->limited,
+            thumbnails: $this->thumbnails,
+            transformBaseUrl: $this->transformBaseUrl,
+            original: $this->original,
+            properties: $this->properties,
+            videoPreviewUrls: $this->videoPreviewUrls,
+            focalPoint: $focalPoint,
+            propertyValues: $this->propertyValues,
+        );
     }
 
     /**

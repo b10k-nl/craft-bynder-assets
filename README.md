@@ -180,7 +180,17 @@ it, keeping its shape.
 
 When the image has a focus point in Bynder, crops keep it in frame
 (`focuspoint=`), as Craft does with its own focal points. Set it in Bynder;
-Craft shows it but doesn't change it.
+Craft shows it but doesn't change it. Bynder returns the focus point only per
+asset, so a sync makes one extra API request for each image. To have a new
+focus point reach Craft right away, tick `dat.focal_point.changed` in Bynder's
+webhook events too.
+
+When CSS crops the image too (`object-fit: cover`), let it follow the focus
+point as well:
+
+```twig
+<img src="{{ image.url }}" style="object-position: {{ image.getFocalPoint(true) }}" class="object-cover">
+```
 
 #### Without DAT
 
@@ -266,7 +276,7 @@ syncs on its own, in the queue: after saving in the control panel, and after
    protocol **HTTPS**, paste the URL, and pick these events:
    `asset_bank.media.create`, `asset_bank.media.updated`,
    `asset_bank.media.meta_updated`, `asset_bank.media.archived`,
-   `asset_bank.media.deleted`.
+   `asset_bank.media.deleted`, and `dat.focal_point.changed` (focus points).
 3. Craft confirms the subscription by itself. Utilities → Bynder lists every
    request that arrives.
 
@@ -383,8 +393,6 @@ project config from elsewhere.
 
 - **Non-public documents and audio** link to Bynder's preview image: Bynder
   serves the original file only for public assets.
-- **Focus points** set in Bynder aren't used for crops yet; crops use the
-  transform's `position` (default: center).
 - **Collections** don't update through webhooks; Bynder sends no collection
   events. They update with every sync.
 - **Write-back** (uploading to Bynder from Craft, editing metadata) is not

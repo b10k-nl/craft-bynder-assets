@@ -176,6 +176,25 @@
     return match ? Number(match[1]) : null;
   }
 
+  /**
+   * Open asset slideouts showing an asset that changed in Bynder. One with
+   * unsaved edits is left alone; the rest reload with Bynder's new data.
+   */
+  function refreshSlideouts(ids) {
+    const instances = (Craft.Slideout && Craft.Slideout.instances) || {};
+    Object.values(instances).forEach((slideout) => {
+      const editor = slideout && slideout.elementEditor;
+      if (!editor || !slideout.isOpen || typeof slideout.reload !== 'function') {
+        return;
+      }
+      const id = Number(editor.settings.canonicalId || editor.settings.elementId);
+      if (!ids.includes(id) || (typeof slideout.isDirty === 'function' && slideout.isDirty())) {
+        return;
+      }
+      slideout.reload();
+    });
+  }
+
   async function checkChanges() {
     const index = bynderIndex();
     const assetId = openAssetId();
@@ -187,6 +206,7 @@
         });
         const ids = (data.assetIds || []).map(Number);
         if (since && ids.length) {
+          refreshSlideouts(ids);
           if (index) {
             index.updateElements();
             Craft.cp.displayNotice(t('{count, plural, one{# asset} other{# assets}} updated from Bynder.', { count: ids.length }));
@@ -205,4 +225,36 @@
   }
 
   $(() => setTimeout(checkChanges, 1000));
+
+  // Bynder images are edited in Bynder: no “Edit Image” on their preview.
+  // Craft adds the button without an event to remove it server-side, so it's
+  // taken out here; the image editor itself refuses Bynder assets anyway.
+  function hideEditImage() {
+    document.querySelectorAll('[data-bynder-asset]').forEach((marker) => {
+      for (let el = marker.parentElement; el && el !== document.body; el = el.parentElement) {
+        const buttons = el.querySelectorAll('.image-actions .edit-btn');
+        if (buttons.length) {
+          buttons.forEach((button) => button.remove());
+          break;
+        }
+        if (el.querySelector('.preview-thumb-container')) {
+          break;
+        }
+      }
+    });
+  }
+
+  let hidePending = false;
+  $(() => {
+    hideEditImage();
+    new MutationObserver(() => {
+      if (!hidePending) {
+        hidePending = true;
+        requestAnimationFrame(() => {
+          hidePending = false;
+          hideEditImage();
+        });
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  });
 })();

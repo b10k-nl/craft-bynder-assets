@@ -3,6 +3,17 @@
 All notable changes to Bynder Assets are documented here. This project
 adheres to [Semantic Versioning](https://semver.org).
 
+## 1.0.1 - 2026-12-14
+
+### Changed
+
+- Bynder images no longer show **Edit Image**, and Craft's image editor refuses to save them: the image and its focus point are edited in Bynder.
+
+### Fixed
+
+- Focus points set in Bynder now reach Craft. Bynder's media list leaves them out, so a sync reads each image's focus point from the single-asset endpoint (one extra API request per image). With the `dat.focal_point.changed` webhook event on, a new focus point reaches Craft right away.
+- An asset open in a slideout now reloads with Bynder's new data when the asset changes in Bynder, instead of showing the old values.
+
 ## 1.0.0 - 2026-12-09
 
 ### Added

@@ -43,8 +43,10 @@ class Details extends Component
             ? Html::a(Craft::t('bynder-assets', 'Open in Bynder'), "https://$portal/media/?mediaId=" . rawurlencode((string)$row['bynderId']), [
                 'target' => '_blank',
                 'rel' => 'noopener',
+                // Tells the CP script this is a Bynder asset (see hideEditImage in bynder-cp.js).
+                'data-bynder-asset' => true,
             ])
-            : Html::encode((string)$row['bynderId']);
+            : Html::tag('span', Html::encode((string)$row['bynderId']), ['data-bynder-asset' => true]);
 
         if (!empty($row['limited'])) {
             $rows[Craft::t('bynder-assets', 'Use')] = Html::tag('span', Html::encode(Craft::t('bynder-assets', 'Limited in Bynder')), ['class' => 'warning with-icon']);
